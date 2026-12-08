@@ -108,35 +108,7 @@ class ModernConfigApp(QWidget):
         conf = {"color1": self.color1.name(), "color2": self.color2.name(), "speed": self.anim_speed}
         with open(CUSTOM_PATH, 'w') as f:
             json.dump(conf, f, indent=4)
-    def add_aliases(self):
-        shell_rc = os.path.expanduser("~/.zshrc") if "zsh" in os.environ.get("SHELL", "") else os.path.expanduser("~/.bashrc")
-        aliases = {
-            "plpcfg": f"python3 '{os.path.join(ROOT_DIR, 'gui_config.py')}'",
-            "plp": f"python3 '{os.path.join(ROOT_DIR, 'run_mpv.py')}'",
-            "plpupd": f"python3 '{os.path.join(ROOT_DIR, 'playlistupd.py')}'"
-        }
-        
-        try:
-            content = ""
-            if os.path.exists(shell_rc):
-                with open(shell_rc, "r") as f:
-                    content = f.read()
-            
-            to_add = []
-            for cmd, path in aliases.items():
-                line = f"alias {cmd}='{path}'"
-                if line not in content:
-                    to_add.append(line)
-            
-            if to_add:
-                with open(shell_rc, "a") as f:
-                    f.write("\n# PlaylistPlayer Aliases\n" + "\n".join(to_add) + "\n")
-                self.alias_btn.setText(STRINGS[self.lang]["alias_done"])
-            else:
-                self.alias_btn.setText("ALREADY EXISTS")
-        except Exception as e:
-            print(f"Error adding aliases: {e}")
-     
+
     def animate_bg(self):
         self.anim_step += self.anim_speed / 500
         if self.anim_step > 1.0: self.anim_step = 0
@@ -246,7 +218,7 @@ class ModernConfigApp(QWidget):
         d.setLayout(layout); d.exec()
 
     def pick_color(self, n, btn):
-        color = QColorDialog.getColor()
+        color = QColorDialog.getColor(self.color1 if n == 1 else self.color2, self)
         if color.isValid():
             if n == 1: self.color1 = color
             else: self.color2 = color
@@ -287,6 +259,11 @@ class ModernConfigApp(QWidget):
                     self.lang_combo.setCurrentIndex(0 if self.lang == "ru" else 1)
                     self.url_input.setText(d.get("playlist_url", ""))
                     self.vol_slider.setValue(d.get("volume", 70))
+                    fmt = d.get("ytdl_format", "bestaudio")
+                    for qname, qvalue in self.quality_map.items():
+                        if qvalue == fmt:
+                            self.quality_combo.setCurrentText(qname)
+                            break
                     for cb, key in zip(self.cbs, ["shuffle", "loop", "prefetch", "gapless", "loudnorm", "allow_notifications"]):
                         cb.setChecked(d.get(key, True))
             except: pass

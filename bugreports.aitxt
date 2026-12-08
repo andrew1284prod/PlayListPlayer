@@ -1,0 +1,28 @@
+СТАТУС: ОСТАВИТЬ — GUI (PyQt6) на этой машине не запускался (нет PyQt6/cava/socat/yt-dlp), проверялась только логика.
+
+2026-12-08 — Битый/невалидный configs/config.json ронял run_mpv.py с JSONDecodeError трейсом.
+- run_mpv.py:35 — json.load без try/except.
+- Починили: load_config() возвращает дефолты при любой ошибке чтения/парсинга и при не-dict JSON.
+- Проверено: локальный скрипт с битым JSON — теперь дефолты, без краша.
+
+2026-12-08 — Команда mpv в tmux собиралась вручную кавычками: URL мог подставить $(...) в shell (инъекция внутри "").
+- run_mpv.py:81-82 — f'"{url}"' + " ".join.
+- Починили: голый URL + shlex.join(mpv_args).
+- Проверено: URL с $(echo INJECTED) раньше выполнялся, теперь экранируется.
+
+2026-12-08 — Качество аудиопотока не загружалось в GUI и сбрасывалось на Best при любом сохранении.
+- gui_config.py load_settings() — не было setCurrentText по ytdl_format из конфига; save_settings() всегда писал combo.currentText().
+- Починили: обратный поиск по quality_map в load_settings.
+- Не проверено в живом GUI (нет PyQt6 на машине), только py_compile + статический трейс.
+
+2026-12-08 — Мёртвый и битый метод add_aliases в gui_config.
+- gui_config.py:111 — ссылался на несуществующие self.alias_btn и STRINGS[...]["alias_done"], вызывающих не было (кнопку убрали, алиасы живут в playlistupd.py).
+- Починили: метод удалён целиком. Заодно pick_color() теперь открывает диалог с текущим цветом, а не с чёрным.
+
+2026-12-08 — playlistupd при ошибке сети спрашивал бред и задавал вопрос дважды.
+- playlistupd.py:146 — при сетевой ошибке показывался ver_match с "?", а при отказе от глубокой проверки код уходил в сравнение версий с remote_v="unknown" и спрашивал про "новую версию unknown".
+- Починили: отдельный deep_on_error промпт (ru/en), флаг fetch_failed, сравнение версий пропускается при упавшем фетче.
+
+2026-12-08 — Прочее: README python -> python3 в Arch/Debian командах (на Ubuntu python может отсутствовать), version.json 1.6 -> 1.6.1.
+
+Не трогал (замечено, вне фикса): нейминг алиасов разъезжается в трёх местах — playlistupd дефолтит playlistupdate, installators сетапы пишут playlistupd, в gui был третий вариант plp/plpcfg/plpupd. Ветку installators не правил.

@@ -35,6 +35,7 @@ MSG = {
         "cleanup": "[Система] Очистка временных данных из RAM...",
         "done": "[Успех] Проверка завершена. Все файлы синхронизированы.",
         "error_net": "[Ошибка] Не удалось получить данные с сервера: {}",
+        "deep_on_error": "[Ошибка] Не удалось сверить версии. Запустить глубокую проверку файлов? (y/n): ",
         "error_local": "[Ошибка] Локальный файл версии не найден. Будет выполнена полная проверка.",
         "ask_alias": "\n[Конфиг] Хотите обновить/пересоздать алиасы? (y/n): ",
         "ask_custom": "[Конфиг] Поставить кастомные имена для алиасов? (y/n): ",
@@ -53,6 +54,7 @@ MSG = {
         "cleanup": "[System] Clearing temporary RAM data...",
         "done": "[Success] Verification complete. All files synchronized.",
         "error_net": "[Error] Failed to fetch server data: {}",
+        "deep_on_error": "[Error] Could not compare versions. Run a deep file check? (y/n): ",
         "error_local": "[Error] Local version file not found. Full check initiated.",
         "ask_alias": "\n[Config] Do you want to update/recreate aliases? (y/n): ",
         "ask_custom": "[Config] Use custom names for aliases? (y/n): ",
@@ -135,6 +137,7 @@ def run_update():
     remote_v = "unknown"
     local_v = "unknown"
     should_deep_check = False
+    fetch_failed = False
 
     # 1. Получаем удаленную версию
     try:
@@ -143,10 +146,8 @@ def run_update():
             remote_v = str(remote_data.get("version", "0.0"))
     except Exception as e:
         print(m["error_net"].format(e))
-        if not ask_user(m["ver_match"].format("?")): 
-            should_deep_check = False
-        else:
-            should_deep_check = True
+        fetch_failed = True
+        should_deep_check = ask_user(m["deep_on_error"])
 
     # 2. Получаем локальную версию
     if os.path.exists(LOCAL_VERSION_PATH):
@@ -161,7 +162,7 @@ def run_update():
         should_deep_check = True
 
     # 3. Логика сравнения (если не ушли в форсированную проверку из-за ошибок)
-    if not should_deep_check:
+    if not should_deep_check and not fetch_failed:
         if remote_v == local_v and remote_v != "unknown":
             should_deep_check = ask_user(m["ver_match"].format(local_v))
         else:

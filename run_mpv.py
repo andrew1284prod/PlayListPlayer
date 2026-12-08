@@ -4,6 +4,7 @@ import subprocess
 import threading
 import time
 import locale
+import shlex
 
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(ROOT_DIR, "configs", "config.json")
@@ -30,9 +31,15 @@ MSG = {
 }
 
 def load_config():
-    if not os.path.isfile(CONFIG_PATH):
-        return {"volume": 70, "shuffle": True, "loop": True, "playlist_url": ""}
-    with open(CONFIG_PATH, 'r') as f: return json.load(f)
+    conf = {"volume": 70, "shuffle": True, "loop": True, "playlist_url": ""}
+    try:
+        with open(CONFIG_PATH, 'r') as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            conf.update(data)
+    except Exception:
+        pass
+    return conf
 
 def send_notification():
     conf = load_config()
@@ -78,8 +85,8 @@ def run_stuff():
     if conf.get('gapless'): mpv_args.append("--gapless-audio=yes")
     if conf.get('loudnorm'): mpv_args.append("--af=loudnorm")
     
-    mpv_args.append(f"\"{conf.get('playlist_url')}\"")
-    mpv_cmd_str = " ".join(mpv_args)
+    mpv_args.append(conf.get('playlist_url'))
+    mpv_cmd_str = shlex.join(mpv_args)
 
     threading.Thread(target=send_notification, daemon=True).start()
 
