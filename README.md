@@ -32,15 +32,17 @@ By the way, I removed all emojis from this ReadMe so you could truly feel the de
 ---
 
 ## Установка / Installation
-Arch/Arch based systems (native, pacman):
+Один установщик для всех дистрибутивов (Arch, Debian/Ubuntu, Fedora, Void, openSUSE, Alpine — определяется по `/etc/os-release`, зависимости подтягиваются через родной пакетный менеджер):
 ```bash
-git clone --branch installators --single-branch https://github.com/andrew1284prod/PlayListPlayer.git && cd PlayListPlayer && python3 setup.py && rm -rf PlayListPlayer
+git clone https://github.com/andrew1284prod/PlayListPlayer.git && cd PlayListPlayer && python3 install.py
 ```
-Ubuntu/Debian based systems (native, apt) :
+
+One installer for every distro (detected via `/etc/os-release`, dependencies installed with your native package manager):
 ```bash
-git clone --branch installators --single-branch https://github.com/andrew1284prod/PlayListPlayer.git && cd PlayListPlayer && python3 apt_setup.py && rm -rf PlayListPlayer
+git clone https://github.com/andrew1284prod/PlayListPlayer.git && cd PlayListPlayer && python3 install.py
 ```
-Fedora based systems (native, dnf) :
-```bash
-git clone --branch installators --single-branch https://github.com/andrew1284prod/PlayListPlayer.git && cd PlayListPlayer && python3 dnf_setup.py && rm -rf PlayListPlayer
-```
+
+Что ставится / What gets installed:
+- Файлы приложения — в `~/.local/share/playlistplayer` (или `/usr/local/share/playlistplayer` с `--system`), конфиг — в `~/.config/playlistplayer`
+- Настоящие команды в PATH (не алиасы, работают в zsh/bash/fish и вне интерактивной оболочки): `plp` — плеер, `plp-config` — настройки, `plp-update` — обновление. Старые имена `playlist`, `playlistconfig`, `playlistupdate`, `playlistupd` продолжают работать как симлинки. Старые алиасы из `.bashrc`/`.zshrc` установщик убирает сам
+- Опции: `--system`, `--install-dir DIR`, `--bin-dir DIR`, `--skip-deps`, `--dry-run` (только план, ничего не пишет)

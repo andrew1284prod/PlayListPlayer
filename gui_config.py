@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 import os
 import sys
 import json
@@ -11,13 +12,26 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QLinearGradient, QColor, QPalette, QBrush
 
 # Пути к файлам
-ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
-CONFIG_DIR = os.path.join(ROOT_DIR, "configs")
-CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
-CUSTOM_PATH = os.path.join(CONFIG_DIR, "custom.json")
+ROOT_DIR = os.path.dirname(os.path.realpath(__file__))
+
+
+def _config_path(name):
+    # XDG config dir (~/.config/playlistplayer), legacy in-app configs/ as fallback.
+    xdg = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    path = os.path.join(xdg, "playlistplayer", name)
+    legacy = os.path.join(ROOT_DIR, "configs", name)
+    if not os.path.exists(path) and os.path.exists(legacy):
+        return legacy
+    return path
+
+
+CONFIG_PATH = _config_path("config.json")
+CUSTOM_PATH = _config_path("custom.json")
+CONFIG_DIR = os.path.dirname(CONFIG_PATH)
 VERSION_PATH = os.path.join(ROOT_DIR, "version.json")
 
 os.makedirs(CONFIG_DIR, exist_ok=True)
+os.makedirs(os.path.dirname(CUSTOM_PATH), exist_ok=True)
 
 # Локализация интерфейса
 STRINGS = {

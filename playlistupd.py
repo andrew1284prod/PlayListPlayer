@@ -1,4 +1,7 @@
+#!/usr/bin/env python3
 import os
+import pwd
+import re
 import shutil
 import urllib.request
 import hashlib
@@ -6,7 +9,7 @@ import locale
 import json
 
 # Конфигурация путей
-ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT_DIR = os.path.dirname(os.path.realpath(__file__))
 CONFIG_DIR = os.path.join(ROOT_DIR, "configs")
 TMP_DIR = "/tmp/playlist_update_check"
 GITHUB_RAW_URL = "https://raw.githubusercontent.com/andrew1284prod/playlistplayer/main/"
@@ -14,7 +17,20 @@ GITHUB_RAW_URL = "https://raw.githubusercontent.com/andrew1284prod/playlistplaye
 # Файлы
 VERSION_FILE = "version.json"
 LOCAL_VERSION_PATH = os.path.join(ROOT_DIR, VERSION_FILE)
-FILES_TO_CHECK = ["gui_config.py", "run_mpv.py", "playlistupd.py", "version.json"]
+FILES_TO_CHECK = ["gui_config.py", "run_mpv.py", "playlistupd.py", "install.py", "version.json"]
+
+# Canonical commands in ~/.local/bin (symlinks, like whoami), legacy names kept.
+LAUNCHERS = {
+    "plp": "run_mpv.py",
+    "plp-config": "gui_config.py",
+    "plp-update": "playlistupd.py",
+    "playlist": "run_mpv.py",
+    "playlistconfig": "gui_config.py",
+    "playlistupdate": "playlistupd.py",
+    "playlistupd": "playlistupd.py",
+}
+KNOWN_ALIAS_NAMES = set(LAUNCHERS) | {"plpcfg", "plpupd"}
+ALIAS_SCRIPT_MARKERS = ("run_mpv.py", "gui_config.py", "playlistupd.py")
 
 def get_sys_lang():
     try:
@@ -37,12 +53,8 @@ MSG = {
         "error_net": "[Ошибка] Не удалось получить данные с сервера: {}",
         "deep_on_error": "[Ошибка] Не удалось сверить версии. Запустить глубокую проверку файлов? (y/n): ",
         "error_local": "[Ошибка] Локальный файл версии не найден. Будет выполнена полная проверка.",
-        "ask_alias": "\n[Конфиг] Хотите обновить/пересоздать алиасы? (y/n): ",
-        "ask_custom": "[Конфиг] Поставить кастомные имена для алиасов? (y/n): ",
-        "alias_player": "Введите команду для запуска ПЛЕЕРА (по умолчанию playlist): ",
-        "alias_config": "Введите команду для запуска КОНФИГУРАТОРА (по умолчанию playlistconfig): ",
-        "alias_update": "Введите команду для запуска ОБНОВЛЕНИЯ (по умолчанию playlistupd): ",
-        "alias_done": "[Успех] Алиасы успешно обновлены в {}!"
+        "ask_alias": "\n[Команды] Пересоздать команды plp / plp-config / plp-update в ~/.local/bin и убрать старые алиасы? (y/n): ",
+        "alias_done": "[Успех] Команды готовы в {}! Старые алиасы из .bashrc/.zshrc убраны."
     },
     "en": {
         "ver_check": "[Info] Comparing local version with repository...",
@@ -56,12 +68,8 @@ MSG = {
         "error_net": "[Error] Failed to fetch server data: {}",
         "deep_on_error": "[Error] Could not compare versions. Run a deep file check? (y/n): ",
         "error_local": "[Error] Local version file not found. Full check initiated.",
-        "ask_alias": "\n[Config] Do you want to update/recreate aliases? (y/n): ",
-        "ask_custom": "[Config] Use custom names for aliases? (y/n): ",
-        "alias_player": "Enter alias for PLAYER (default: playlist): ",
-        "alias_config": "Enter alias for CONFIGURATOR (default: playlistconfig): ",
-        "alias_update": "Enter alias for UPDATE (default: playlistupd): ",
-        "alias_done": "[Success] Aliases successfully updated in {}!"
+        "ask_alias": "\n[Commands] Recreate plp / plp-config / plp-update commands in ~/.local/bin and remove old aliases? (y/n): ",
+        "alias_done": "[Success] Commands ready in {}! Old aliases removed from .bashrc/.zshrc."
     }
 }
 
@@ -76,59 +84,57 @@ def ask_user(text):
     ans = input(text).lower()
     return ans in ['y', 'yes', 'д', 'да']
 
-def update_shell_aliases(m):
-    """Очищает старые и прописывает новые (дефолтные или кастомные) алиасы"""
-    shell_path = os.environ.get("SHELL", "")
-    rc_file = os.path.expanduser("~/.zshrc" if "zsh" in shell_path else "~/.bashrc")
-    
-    if not os.path.exists(rc_file):
-        return
+def _home_dir():
+    # Under sudo, install for the invoking user (whoami), not root.
+    try:
+        return pwd.getpwnam(os.environ["SUDO_USER"]).pw_dir
+    except Exception:
+        return os.path.expanduser("~")
 
-    # Имена по умолчанию
-    name_plp = "playlist"
-    name_cfg = "playlistconfig"
-    name_upd = "playlistupdate"
 
-    if ask_user(m["ask_custom"]):
-        custom_plp = input(m["alias_player"]).strip()
-        custom_cfg = input(m["alias_config"]).strip()
-        custom_upd = input(m["alias_update"]).strip()
-        
-        if custom_plp: name_plp = custom_plp
-        if custom_cfg: name_cfg = custom_cfg
-        if custom_upd: name_upd = custom_upd
-
-    # Чистим старые записи PlaylistPlayer, чтобы не плодить дубликаты
-    with open(rc_file, "r") as f:
-        lines = f.readlines()
-
-    clean_lines = []
-    skip = False
-    for line in lines:
-        # Если находим маркер начала нашего блока — включаем пропуск строк
-        if "# PlaylistPlayer" in line:
-            skip = True
+def cleanup_old_aliases(home):
+    """Remove PlaylistPlayer alias lines from .bashrc/.zshrc (commands live in PATH now)."""
+    for rc_name in (".bashrc", ".zshrc"):
+        rc_path = os.path.join(home, rc_name)
+        if not os.path.isfile(rc_path):
             continue
-        # Если пропуск включен, но пошли другие строки (или пустая строка после блока алиасов)
-        if skip and not line.startswith("alias ") and line.strip() != "":
-            skip = False
-        if not skip:
-            clean_lines.append(line)
+        with open(rc_path) as f:
+            lines = f.readlines()
+        kept = []
+        changed = False
+        for line in lines:
+            stripped = line.strip()
+            if stripped in ("# PlaylistPlayer", "# PlaylistPlayer Aliases"):
+                changed = True
+                continue
+            match = re.match(r"alias\s+([A-Za-z0-9_-]+)=", stripped)
+            if match and match.group(1) in KNOWN_ALIAS_NAMES and any(s in line for s in ALIAS_SCRIPT_MARKERS):
+                changed = True
+                continue
+            kept.append(line)
+        if changed:
+            with open(rc_path, "w") as f:
+                f.writelines(kept)
 
-    # Собираем свежие алиасы с правильным экранированием путей
-    alias_data = (
-        f'\n# PlaylistPlayer\n'
-        f'alias {name_plp}="python3 \'{os.path.join(ROOT_DIR, "run_mpv.py")}\'"\n'
-        f'alias {name_cfg}="python3 \'{os.path.join(ROOT_DIR, "gui_config.py")}\'"\n'
-        f'alias {name_upd}="python3 \'{os.path.join(ROOT_DIR, "playlistupd.py")}\'"\n'
-    )
 
-    # Записываем обратно чистый конфиг терминала + новый блок алиасов
-    with open(rc_file, "w") as f:
-        f.writelines(clean_lines)
-        f.write(alias_data)
-        
-    print(m["alias_done"].format(os.path.basename(rc_file)))
+def install_launchers(m):
+    """(Re)create plp* symlinks in ~/.local/bin and remove legacy shell aliases."""
+    home = _home_dir()
+    bin_dir = os.path.join(home, ".local", "bin")
+    os.makedirs(bin_dir, exist_ok=True)
+    for script in set(LAUNCHERS.values()):
+        try:
+            os.chmod(os.path.join(ROOT_DIR, script), 0o755)
+        except Exception:
+            pass
+    for name, script in LAUNCHERS.items():
+        link = os.path.join(bin_dir, name)
+        if os.path.lexists(link):
+            os.unlink(link)
+        os.symlink(os.path.join(ROOT_DIR, script), link)
+    cleanup_old_aliases(home)
+    print(m["alias_done"].format(bin_dir))
+
 
 def run_update():
     m = MSG.get(LANG, MSG["en"])
@@ -189,19 +195,23 @@ def run_update():
                     if get_file_hash(local_path) != get_file_hash(tmp_path):
                         print(m["updating"].format(filename))
                         shutil.copy2(tmp_path, local_path)
+                        if filename.endswith(".py"):
+                            os.chmod(local_path, 0o755)
                     else:
                         print(m["no_change"].format(filename))
                 else:
                     print(m["updating"].format(filename))
                     shutil.copy2(tmp_path, local_path)
+                    if filename.endswith(".py"):
+                        os.chmod(local_path, 0o755)
         finally:
             print(m["cleanup"])
             shutil.rmtree(TMP_DIR)
             print(m["done"])
 
-    # 5. Секция управления алиасами в самом конце выполнения скрипта
+    # 5. Команды в PATH в самом конце выполнения скрипта
     if ask_user(m["ask_alias"]):
-        update_shell_aliases(m)
+        install_launchers(m)
 
 if __name__ == "__main__":
     run_update()

@@ -1,4 +1,6 @@
+#!/usr/bin/env python3
 import os
+import getpass
 import json
 import subprocess
 import threading
@@ -6,9 +8,22 @@ import time
 import locale
 import shlex
 
-ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
-CONFIG_PATH = os.path.join(ROOT_DIR, "configs", "config.json")
-SOCKET_PATH = "/tmp/mpv-socket"
+ROOT_DIR = os.path.dirname(os.path.realpath(__file__))
+
+
+def _config_path(name):
+    # XDG config dir (~/.config/playlistplayer), legacy in-app configs/ as fallback.
+    xdg = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    path = os.path.join(xdg, "playlistplayer", name)
+    legacy = os.path.join(ROOT_DIR, "configs", name)
+    if not os.path.exists(path) and os.path.exists(legacy):
+        return legacy
+    return path
+
+
+CONFIG_PATH = _config_path("config.json")
+SOCKET_USER = "".join(c if c.isalnum() or c in "_.-" else "_" for c in getpass.getuser())
+SOCKET_PATH = f"/tmp/mpv-socket-{SOCKET_USER}"
 
 def get_sys_lang():
     try:
@@ -19,12 +34,12 @@ def get_sys_lang():
 LANG = get_sys_lang()
 MSG = {
     "ru": {
-        "err_url": "[Ошибка] Ссылка не найдена. Запустите playlistconfig.",
+        "err_url": "[Ошибка] Ссылка не найдена. Запустите plp-config.",
         "playing": "Играет",
         "start": "[Система] Запуск сессии (Управление: Клавиатура -> MPV)..."
     },
     "en": {
-        "err_url": "[Error] URL not found. Run playlistconfig.",
+        "err_url": "[Error] URL not found. Run plp-config.",
         "playing": "Playing",
         "start": "[System] Starting session (Focus: MPV Controls)..."
     }

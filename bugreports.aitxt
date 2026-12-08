@@ -26,3 +26,10 @@
 2026-12-08 — Прочее: README python -> python3 в Arch/Debian командах (на Ubuntu python может отсутствовать), version.json 1.6 -> 1.6.1.
 
 Не трогал (замечено, вне фикса): нейминг алиасов разъезжается в трёх местах — playlistupd дефолтит playlistupdate, installators сетапы пишут playlistupd, в gui был третий вариант plp/plpcfg/plpupd. Ветку installators не правил.
+
+2026-12-08 (later) — Алиасы заменены на настоящие команды, единый установщик, приложение как отдельная программа.
+- Нейминг выше порешан: каноничные plp / plp-config / plp-update + легаси playlist* симлинки в ~/.local/bin (LAUNCHERS в install.py и playlistupd.py), старые alias-строки чистятся из .bashrc и .zshrc в обоих скриптах.
+- install.py (новый): дистрибутив по /etc/os-release (arch/debian/fedora/void/suse/alpine), пакеты через родной PM (pacman/apt-get/dnf/xbps-install/zypper/apk), проверка зависимостей по командам + find_spec(PyQt6), zenity больше не нужен, --dry-run/--skip-deps/--system/--install-dir/--bin-dir/--config-dir/--home/--no-desktop. Юзер для домашних путей — SUDO_USER/whoami (pwd), сокет mpv стал /tmp/mpv-socket-<user>.
+- Конфиги переехали в XDG ~/.config/playlistplayer (run_mpv.py:_config_path, gui_config.py:_config_path), легаси configs/ в папке приложения — фолбэк + миграция в install.py. ROOT_DIR везде realpath (иначе запуск через симлинк ломал пути), скриптам добавлены shebang + exec bit, playlistupd после обновления снова выставляет 755 на .py.
+- Проверено: --dry-run на Void (xbps-план верный, в песочницу ничего не пишет), установка в фейковый HOME с --skip-deps (симлинки, desktop-entry, миграция легаси-конфига, чистка старых алиасов в .zshrc с сохранением чужих alias ll/myplp), запуск plp-симлинка, пересоздание симлинка через playlistupd, юнит-проверки distro_family/resolve_target_home. Живой GUI и реальная установка пакетов не проверялись (нет PyQt6/cava/socat/yt-dlp на машине, sudo не использовался).
+- Ветку installators по-прежнему не трогал: три старых сетапа лежат там легаси-грузом, README теперь ведёт на install.py с main.
