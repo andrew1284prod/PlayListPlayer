@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
 import os
-import sys
 import json
 import re
 import math
 import locale
-from PyQt6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QLabel, 
-                             QLineEdit, QSlider, QCheckBox, QPushButton, 
-                             QComboBox, QGridLayout, QHBoxLayout, QColorDialog, QDialog)
-from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QLinearGradient, QColor, QPalette, QBrush
+import tkinter as tk
+from tkinter import colorchooser
+import webbrowser
 
 # Пути к файлам
 ROOT_DIR = os.path.dirname(os.path.realpath(__file__))
@@ -32,6 +29,9 @@ VERSION_PATH = os.path.join(ROOT_DIR, "version.json")
 
 os.makedirs(CONFIG_DIR, exist_ok=True)
 os.makedirs(os.path.dirname(CUSTOM_PATH), exist_ok=True)
+
+DEFAULT_COLOR1 = "#11111b"
+DEFAULT_COLOR2 = "#313244"
 
 # Локализация интерфейса
 STRINGS = {
@@ -58,14 +58,18 @@ STRINGS = {
         "shuffle": "Shuffle Mode",
         "loop": "Loop Playlist",
         "prefetch": "Prefetching",
-        "notifications": "Notifications",
         "gapless": "Gapless Playback",
         "loudnorm": "Loudness Normalization",
+        "notifications": "Notifications",
         "save": "SAVE CONFIGURATION",
         "saved_msg": "CONFIGURATION UPDATED",
         "custom_btn": "DESIGN"
     }
 }
+
+QUALITY_MAP = {"Best": "bestaudio", "Balanced": "bestaudio[abr<=192]", "Potato": "worstaudio"}
+CHECK_KEYS = ["shuffle", "loop", "prefetch", "gapless", "loudnorm", "allow_notifications"]
+
 
 def get_version_info():
     """Чтение данных о версии из локального JSON"""
@@ -77,191 +81,230 @@ def get_version_info():
                 p = d.get('versionpreview', 'Stable')
                 t = d.get('versiontype', 'standard')
                 return f"v{v} | {p} ({t})"
-    except: pass
+    except Exception:
+        pass
     return "vUnknown | Data missing"
 
-class ModernConfigApp(QWidget):
-    def __init__(self):
-        super().__init__()
+
+def _valid_hex(value, fallback):
+    return value if isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value) else fallback
+
+
+def _lerp_color(c1, c2, factor):
+    def rgb(c):
+        return tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
+    a, b = rgb(c1), rgb(c2)
+    mixed = tuple(round(x + (y - x) * factor) for x, y in zip(a, b))
+    return "#%02x%02x%02x" % mixed
+
+
+class ModernConfigApp:
+    def __init__(self, root):
+        self.root = root
         try:
             sys_lang = locale.getlocale()[0][:2]
-        except: sys_lang = "en"
+        except Exception:
+            sys_lang = "en"
         self.lang = sys_lang if sys_lang in ["ru", "en"] else "en"
 
         # Начальные цвета (если нет кастомных)
-        self.color1 = QColor("#11111b")
-        self.color2 = QColor("#313244")
+        self.color1 = DEFAULT_COLOR1
+        self.color2 = DEFAULT_COLOR2
         self.anim_speed = 0
         self.anim_step = 0.0
-        
-        self.setWindowTitle("Playlist Player Settings")
-        self.setFixedSize(520, 600)
-        self.setWindowOpacity(0.94) # Установка прозрачности окна
+        self._bg_widgets = []
+
+        self.root.title("Playlist Player Settings")
+        self.root.geometry("520x600")
+        self.root.resizable(False, False)
+        self.root.configure(bg=self.color1)
 
         self.load_custom_config()
+        self.root.configure(bg=self.color1)
+
+        # Переменные контролов (load/save работают только с ними)
+        self.url_var = tk.StringVar(self.root)
+        self.vol_var = tk.IntVar(self.root, 70)
+        self.quality_var = tk.StringVar(self.root, "Best")
+        self.lang_var = tk.StringVar(self.root, "Русский" if self.lang == "ru" else "English")
+        self.cb_vars = [tk.BooleanVar(self.root, True) for _ in CHECK_KEYS]
+        self.quality_map = dict(QUALITY_MAP)
+
         self.init_ui()
         self.load_settings()
         self.update_ui_text()
-        
-        self.timer = QTimer()
-        self.timer.timeout.connect(self.animate_bg)
+
         if self.anim_speed > 0:
-            self.timer.start(16)
+            self.root.after(16, self.animate_bg)
 
     def load_custom_config(self):
         if os.path.exists(CUSTOM_PATH):
             try:
                 with open(CUSTOM_PATH, 'r') as f:
                     c = json.load(f)
-                    self.color1 = QColor(c.get("color1", "#11111b"))
-                    self.color2 = QColor(c.get("color2", "#313244"))
-                    self.anim_speed = c.get("speed", 0)
-            except: pass
+                if isinstance(c, dict):
+                    self.color1 = _valid_hex(c.get("color1"), DEFAULT_COLOR1)
+                    self.color2 = _valid_hex(c.get("color2"), DEFAULT_COLOR2)
+                    try:
+                        self.anim_speed = max(0, min(50, int(c.get("speed", 0))))
+                    except Exception:
+                        self.anim_speed = 0
+            except Exception:
+                pass
 
     def save_custom_config(self):
-        conf = {"color1": self.color1.name(), "color2": self.color2.name(), "speed": self.anim_speed}
+        conf = {"color1": self.color1, "color2": self.color2, "speed": self.anim_speed}
+        os.makedirs(os.path.dirname(CUSTOM_PATH), exist_ok=True)
         with open(CUSTOM_PATH, 'w') as f:
             json.dump(conf, f, indent=4)
 
+    def _bg(self, widget):
+        self._bg_widgets.append(widget)
+        return widget
+
     def animate_bg(self):
         self.anim_step += self.anim_speed / 500
-        if self.anim_step > 1.0: self.anim_step = 0
+        if self.anim_step > 1.0:
+            self.anim_step = 0
         factor = (math.sin(self.anim_step * 2 * math.pi) + 1) / 2
-        grad = QLinearGradient(0, 0, 520, 700)
-        grad.setColorAt(0, self.color1)
-        grad.setColorAt(factor, self.color2)
-        grad.setColorAt(1, self.color1)
-        palette = self.palette()
-        palette.setBrush(QPalette.ColorRole.Window, QBrush(grad))
-        self.setPalette(palette)
+        color = _lerp_color(self.color1, self.color2, factor)
+        for widget in self._bg_widgets:
+            try:
+                widget.configure(bg=color)
+            except Exception:
+                pass
+        if self.anim_speed > 0:
+            self.root.after(16, self.animate_bg)
 
     def init_ui(self):
-        self.setAutoFillBackground(True)
-        self.main_layout = QVBoxLayout()
-        self.main_layout.setContentsMargins(35, 25, 35, 15)
-        self.main_layout.setSpacing(12)
+        bg = self.color1
+        fg = "white"
+        main = self._bg(tk.Frame(self.root, bg=bg, padx=35, pady=25))
+        main.pack(fill="both", expand=True)
+        self.main_frame = main
+
         # Верхняя панель управления
-        top_bar = QHBoxLayout()
-        self.lang_combo = QComboBox()
-        self.lang_combo.addItems(["Русский", "English"])
-        self.lang_combo.currentIndexChanged.connect(self.change_lang)
-        self.lang_combo.setStyleSheet("background: rgba(255,255,255,0.05); color: white; border: 1px solid rgba(255,255,255,0.1); border-radius: 4px;")
-        
-        self.custom_btn = QPushButton()
-        self.custom_btn.clicked.connect(self.show_design_dialog)
-        self.custom_btn.setStyleSheet("background: rgba(255,255,255,0.1); color: white; border-radius: 4px; padding: 5px 15px;")
-        
-        top_bar.addWidget(self.lang_combo); top_bar.addStretch(); top_bar.addWidget(self.custom_btn)
-        self.main_layout.addLayout(top_bar)
+        top_bar = self._bg(tk.Frame(main, bg=bg))
+        top_bar.pack(fill="x")
+        self.lang_combo = tk.OptionMenu(top_bar, self.lang_var, "Русский", "English",
+                                        command=lambda *_: self.change_lang())
+        self.lang_combo.configure(bg="#313244", fg=fg, activebackground="#45475a", highlightthickness=0)
+        self.lang_combo.pack(side="left")
+        self.custom_btn = tk.Button(top_bar, command=self.show_design_dialog,
+                                    bg="#313244", fg=fg, activebackground="#45475a",
+                                    relief="flat", padx=10, pady=4)
+        self.custom_btn.pack(side="right")
 
         # Заголовок
-        self.title_label = QLabel("Playlist Player")
-        self.title_label.setStyleSheet("font-size: 26px; font-weight: bold; color: white; margin-bottom: 10px;")
-        self.main_layout.addWidget(self.title_label, alignment=Qt.AlignmentFlag.AlignCenter)
+        self.title_label = self._bg(tk.Label(main, text="Playlist Player", bg=bg, fg=fg,
+                                             font=("TkDefaultFont", 26, "bold")))
+        self.title_label.pack(pady=(5, 10))
 
         # Поля ввода и настройки
-        self.l_url = QLabel(); self.main_layout.addWidget(self.l_url)
-        self.url_input = QLineEdit()
-        self.url_input.setStyleSheet("background: rgba(0,0,0,0.3); border-radius: 6px; padding: 12px; color: white; border: 1px solid rgba(88,101,242, 0.4);")
-        self.main_layout.addWidget(self.url_input)
+        self.l_url = self._bg(tk.Label(main, bg=bg, fg=fg, anchor="w"))
+        self.l_url.pack(fill="x")
+        self.url_input = tk.Entry(main, textvariable=self.url_var,
+                                  bg="#181825", fg=fg, insertbackground=fg, relief="flat")
+        self.url_input.pack(fill="x", pady=(2, 10))
 
-        self.l_qual = QLabel(); self.main_layout.addWidget(self.l_qual)
-        self.quality_combo = QComboBox()
-        self.quality_map = {"Best": "bestaudio", "Balanced": "bestaudio[abr<=192]", "Potato": "worstaudio"}
-        self.quality_combo.addItems(self.quality_map.keys())
-        self.quality_combo.setStyleSheet("background: rgba(0,0,0,0.2); color: white; padding: 8px; border-radius: 5px;")
-        self.main_layout.addWidget(self.quality_combo)
+        self.l_qual = self._bg(tk.Label(main, bg=bg, fg=fg, anchor="w"))
+        self.l_qual.pack(fill="x")
+        self.quality_combo = tk.OptionMenu(main, self.quality_var, *QUALITY_MAP.keys())
+        self.quality_combo.configure(bg="#181825", fg=fg, activebackground="#313244", highlightthickness=0)
+        self.quality_combo.pack(fill="x", pady=(2, 10))
 
-        self.vol_text = QLabel(); self.main_layout.addWidget(self.vol_text)
-        self.vol_slider = QSlider(Qt.Orientation.Horizontal)
-        self.vol_slider.setRange(0, 100)
-        self.vol_slider.valueChanged.connect(self.update_vol_label)
-        self.main_layout.addWidget(self.vol_slider)
+        self.vol_label = self._bg(tk.Label(main, bg=bg, fg=fg, anchor="w"))
+        self.vol_label.pack(fill="x")
+        self.vol_slider = tk.Scale(main, variable=self.vol_var, from_=0, to=100,
+                                   orient="horizontal", showvalue=False,
+                                   bg=bg, fg=fg, troughcolor="#313244",
+                                   activebackground="#45475a", highlightthickness=0,
+                                   command=lambda *_: self.update_vol_label())
+        self.vol_slider.pack(fill="x", pady=(2, 10))
 
         # Сетка чекбоксов
-        grid = QGridLayout()
-        self.shuffle_cb = QCheckBox(); self.loop_cb = QCheckBox()
-        self.prefetch_cb = QCheckBox(); self.gapless_cb = QCheckBox(); self.norm_cb = QCheckBox()
-        self.notify_cb = QCheckBox()
-        self.cbs = [self.shuffle_cb, self.loop_cb, self.prefetch_cb, self.gapless_cb, self.norm_cb, self.notify_cb]
-        for i, cb in enumerate(self.cbs):
-            cb.setStyleSheet("color: white; font-size: 13px;")
-            grid.addWidget(cb, i // 2, i % 2)
-        self.main_layout.addLayout(grid)
+        grid = self._bg(tk.Frame(main, bg=bg))
+        grid.pack(fill="x", pady=(5, 0))
+        self.cbs = []
+        for i, var in enumerate(self.cb_vars):
+            cb = tk.Checkbutton(grid, variable=var, bg=bg, fg=fg, activebackground=bg,
+                                selectcolor="#45475a", highlightthickness=0,
+                                font=("TkDefaultFont", 13))
+            cb.grid(row=i // 2, column=i % 2, sticky="w", padx=(0, 8), pady=2)
+            self._bg(cb)
+            self.cbs.append(cb)
 
         # Кнопка сохранения
-        self.save_btn = QPushButton()
-        self.save_btn.clicked.connect(self.save_settings)
-        self.save_btn.setStyleSheet("background: #2ecc71; color: white; font-weight: bold; padding: 18px; border-radius: 10px; margin-top: 20px;")
-        self.main_layout.addWidget(self.save_btn)
+        self.save_btn = tk.Button(main, command=self.save_settings,
+                                  bg="#2ecc71", fg="white", activebackground="#27ae60",
+                                  relief="flat", font=("TkDefaultFont", 13, "bold"), pady=10)
+        self.save_btn.pack(fill="x", pady=(20, 0))
 
-        self.main_layout.addStretch()
-
-        #Говно под названием алиас было удалено, вот тебе нахуй, иди лезь в playlistupd, там уже кастомные алиасы
+        spacer = self._bg(tk.Frame(main, bg=bg))
+        spacer.pack(expand=True)
 
         # Футер (Автор слева, Версия справа)
-        footer_layout = QHBoxLayout()
-        
-        self.footer_left = QLabel('<a href="https://github.com/andrew1284prod/playlistplayer" style="color: rgba(255, 255, 255, 0.4); text-decoration: none;">By andrew1284prod</a>')
-        self.footer_left.setOpenExternalLinks(True)
-        self.footer_left.setStyleSheet("font-size: 10px; font-style: italic;")
-        
-        self.footer_right = QLabel(get_version_info())
-        self.footer_right.setStyleSheet("color: rgba(255, 255, 255, 0.3); font-size: 10px;")
-        
-        footer_layout.addWidget(self.footer_left)
-        footer_layout.addStretch()
-        footer_layout.addWidget(self.footer_right)
-        
-        self.main_layout.addLayout(footer_layout)
-        self.setLayout(self.main_layout)
+        footer = self._bg(tk.Frame(main, bg=bg))
+        footer.pack(fill="x")
+        self.footer_left = tk.Button(footer, text="By andrew1284prod", bg=bg, fg="#a6adc8",
+                                     activebackground=bg, relief="flat", borderwidth=0,
+                                     command=lambda: webbrowser.open("https://github.com/andrew1284prod/PlayListPlayer"))
+        self.footer_left.pack(side="left")
+        self.footer_right = self._bg(tk.Label(footer, text=get_version_info(), bg=bg, fg="#7f849c",
+                                              font=("TkDefaultFont", 10)))
+        self.footer_right.pack(side="right")
 
     def show_design_dialog(self):
-        d = QDialog(self)
-        d.setWindowTitle("Design Settings")
-        d.setFixedSize(300, 250)
-        d.setStyleSheet("background: #181825; color: white;")
-        layout = QVBoxLayout()
-        btn_c1 = QPushButton(f"Color 1: {self.color1.name()}"); btn_c1.clicked.connect(lambda: self.pick_color(1, btn_c1))
-        btn_c2 = QPushButton(f"Color 2: {self.color2.name()}"); btn_c2.clicked.connect(lambda: self.pick_color(2, btn_c2))
-        lbl_speed = QLabel(f"Speed: {self.anim_speed}")
-        sl_speed = QSlider(Qt.Orientation.Horizontal); sl_speed.setRange(0, 50); sl_speed.setValue(self.anim_speed)
-        sl_speed.valueChanged.connect(lambda v: self.set_anim_speed(v, lbl_speed))
-        btn_ok = QPushButton("OK"); btn_ok.clicked.connect(d.accept)
-        for w in [btn_c1, btn_c2, lbl_speed, sl_speed, btn_ok]: layout.addWidget(w)
-        d.setLayout(layout); d.exec()
+        d = tk.Toplevel(self.root)
+        d.title("Design Settings")
+        d.geometry("300x190")
+        d.configure(bg="#181825")
+        d.transient(self.root)
 
-    def pick_color(self, n, btn):
-        color = QColorDialog.getColor(self.color1 if n == 1 else self.color2, self)
-        if color.isValid():
-            if n == 1: self.color1 = color
-            else: self.color2 = color
-            btn.setText(f"Color {n}: {color.name()}"); self.save_custom_config()
+        btn_c1 = tk.Button(d, text=f"Color 1: {self.color1}", bg="#313244", fg="white",
+                           activebackground="#45475a", relief="flat")
+        btn_c1.configure(command=lambda: self.pick_color(1, btn_c1, d))
+        btn_c2 = tk.Button(d, text=f"Color 2: {self.color2}", bg="#313244", fg="white",
+                           activebackground="#45475a", relief="flat")
+        btn_c2.configure(command=lambda: self.pick_color(2, btn_c2, d))
+        btn_ok = tk.Button(d, text="OK", bg="#2ecc71", fg="white", activebackground="#27ae60",
+                           relief="flat", command=d.destroy)
+        for w in (btn_c1, btn_c2, btn_ok):
+            w.pack(fill="x", padx=15, pady=8)
 
-    def set_anim_speed(self, v, label):
-        self.anim_speed = v; label.setText(f"Speed: {v}")
-        if v > 0: self.timer.start(16) if not self.timer.isActive() else None
-        else: self.timer.stop()
-        self.save_custom_config()
+    def pick_color(self, n, btn, parent=None):
+        initial = self.color1 if n == 1 else self.color2
+        _rgb, hex_color = colorchooser.askcolor(initialcolor=initial, parent=parent or self.root)
+        if hex_color:
+            if n == 1:
+                self.color1 = hex_color
+            else:
+                self.color2 = hex_color
+            btn.configure(text=f"Color {n}: {hex_color}")
+            self.save_custom_config()
+            if self.anim_speed <= 0:
+                for widget in self._bg_widgets:
+                    try:
+                        widget.configure(bg=self.color1)
+                    except Exception:
+                        pass
 
-    def update_vol_label(self, v): self.vol_text.setText(f"{STRINGS[self.lang]['vol_label']}: {v}%")
+    def update_vol_label(self, *_):
+        self.vol_label.configure(text=f"{STRINGS[self.lang]['vol_label']}: {int(self.vol_var.get())}%")
 
     def update_ui_text(self):
         s = STRINGS[self.lang]
-        self.l_url.setText(s["url_label"])
-        self.l_qual.setText(s["quality_label"])
-        self.update_vol_label(self.vol_slider.value())
-        self.shuffle_cb.setText(s["shuffle"])
-        self.loop_cb.setText(s["loop"])
-        self.prefetch_cb.setText(s["prefetch"])
-        self.gapless_cb.setText(s["gapless"])
-        self.norm_cb.setText(s["loudnorm"])
-        self.notify_cb.setText(s["notifications"]) # Добавь это!
-        self.save_btn.setText(s["save"])
-        self.custom_btn.setText(s["custom_btn"])
+        self.l_url.configure(text=s["url_label"])
+        self.l_qual.configure(text=s["quality_label"])
+        self.update_vol_label()
+        keys = ["shuffle", "loop", "prefetch", "gapless", "loudnorm", "notifications"]
+        for cb, key in zip(self.cbs, keys):
+            cb.configure(text=s[key])
+        self.save_btn.configure(text=s["save"])
+        self.custom_btn.configure(text=s["custom_btn"])
 
-    def change_lang(self, index): 
-        self.lang = "ru" if index == 0 else "en"
+    def change_lang(self):
+        self.lang = "ru" if self.lang_var.get() == "Русский" else "en"
         self.update_ui_text()
 
     def load_settings(self):
@@ -269,33 +312,49 @@ class ModernConfigApp(QWidget):
             try:
                 with open(CONFIG_PATH, 'r') as f:
                     d = json.load(f)
-                    self.lang = d.get("lang", self.lang)
-                    self.lang_combo.setCurrentIndex(0 if self.lang == "ru" else 1)
-                    self.url_input.setText(d.get("playlist_url", ""))
-                    self.vol_slider.setValue(d.get("volume", 70))
-                    fmt = d.get("ytdl_format", "bestaudio")
-                    for qname, qvalue in self.quality_map.items():
-                        if qvalue == fmt:
-                            self.quality_combo.setCurrentText(qname)
-                            break
-                    for cb, key in zip(self.cbs, ["shuffle", "loop", "prefetch", "gapless", "loudnorm", "allow_notifications"]):
-                        cb.setChecked(d.get(key, True))
-            except: pass
+                if not isinstance(d, dict):
+                    return
+                lang = d.get("lang", self.lang)
+                self.lang = lang if lang in ("ru", "en") else self.lang
+                self.lang_var.set("Русский" if self.lang == "ru" else "English")
+                self.url_var.set(d.get("playlist_url", "") or "")
+                try:
+                    self.vol_var.set(int(d.get("volume", 70)))
+                except Exception:
+                    self.vol_var.set(70)
+                fmt = d.get("ytdl_format", "bestaudio")
+                for qname, qvalue in self.quality_map.items():
+                    if qvalue == fmt:
+                        self.quality_var.set(qname)
+                        break
+                for var, key in zip(self.cb_vars, CHECK_KEYS):
+                    var.set(bool(d.get(key, True)))
+            except Exception:
+                pass
 
     def save_settings(self):
-        match = re.search(r"list=([A-Za-z0-9_-]+)", self.url_input.text())
-        url = f"https://www.youtube.com/playlist?list={match.group(1)}" if match else self.url_input.text()
+        match = re.search(r"list=([A-Za-z0-9_-]+)", self.url_var.get())
+        url = f"https://www.youtube.com/playlist?list={match.group(1)}" if match else self.url_var.get()
         conf = {
-            "lang": self.lang, "playlist_url": url, "volume": self.vol_slider.value(),
-            "ytdl_format": self.quality_map[self.quality_combo.currentText()],
-            "allow_notifications": self.notify_cb.isChecked(),
-            "shuffle": self.shuffle_cb.isChecked(), "loop": self.loop_cb.isChecked(),
-            "prefetch": self.prefetch_cb.isChecked(), "gapless": self.gapless_cb.isChecked(), "loudnorm": self.norm_cb.isChecked()
+            "lang": self.lang, "playlist_url": url, "volume": int(self.vol_var.get()),
+            "ytdl_format": self.quality_map.get(self.quality_var.get(), "bestaudio"),
+            "allow_notifications": bool(self.cb_vars[5].get()),
+            "shuffle": bool(self.cb_vars[0].get()), "loop": bool(self.cb_vars[1].get()),
+            "prefetch": bool(self.cb_vars[2].get()), "gapless": bool(self.cb_vars[3].get()),
+            "loudnorm": bool(self.cb_vars[4].get())
         }
-        with open(CONFIG_PATH, 'w') as f: json.dump(conf, f, indent=4)
-        self.save_btn.setText(STRINGS[self.lang]["saved_msg"])
+        os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
+        with open(CONFIG_PATH, 'w') as f:
+            json.dump(conf, f, indent=4)
+        saved_text = STRINGS[self.lang]["saved_msg"]
+        self.save_btn.configure(text=saved_text)
+        try:
+            self.root.after(1500, lambda: self.save_btn.configure(text=STRINGS[self.lang]["save"]))
+        except Exception:
+            pass
+
 
 if __name__ == "__main__":
-    app = QApplication(sys.argv)
-    window = ModernConfigApp(); window.show()
-    sys.exit(app.exec())
+    root = tk.Tk()
+    ModernConfigApp(root)
+    root.mainloop()

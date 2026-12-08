@@ -13,7 +13,7 @@ By the way, I removed all emojis from this ReadMe so you could truly feel the de
 * **YT-DLP** — the engine for fetching streams.
 * **CAVA** — a cross-platform audio visualizer.
 * **TMUX** — terminal layout management.
-* **PyQt6** — a modern settings interface.
+* **Tkinter** — settings interface (stdlib, no extra GUI dependencies).
 
 
 **RU**
@@ -27,7 +27,7 @@ By the way, I removed all emojis from this ReadMe so you could truly feel the de
 * **YT-DLP** — движок для получения потоков.
 * **CAVA** — кроссплатформенный аудио-визуализатор.
 * **TMUX** — управление раскладкой терминала.
-* **PyQt6** — современный интерфейс настроек.
+* **Tkinter** — интерфейс настроек (только стандартная библиотека, без тяжёлых GUI-зависимостей).
 
 ---
 

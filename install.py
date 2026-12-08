@@ -37,7 +37,7 @@ DEPS = {
     "cava": {"cmd": "cava", "pkg": {"arch": "cava", "debian": "cava", "fedora": "cava", "void": "cava", "suse": "cava", "alpine": "cava"}},
     "socat": {"cmd": "socat", "pkg": {"arch": "socat", "debian": "socat", "fedora": "socat", "void": "socat", "suse": "socat", "alpine": "socat"}},
     "libnotify": {"cmd": "notify-send", "pkg": {"arch": "libnotify", "debian": "libnotify-bin", "fedora": "libnotify", "void": "libnotify", "suse": "libnotify", "alpine": "libnotify"}},
-    "PyQt6": {"cmd": None, "pkg": {"arch": "python-pyqt6", "debian": "python3-pyqt6", "fedora": "python3-PyQt6", "void": "python3-pyqt6", "suse": "python3-PyQt6", "alpine": "py3-pyqt6"}},
+    "tkinter": {"cmd": None, "module": "tkinter", "pkg": {"arch": "tk", "debian": "python3-tk", "fedora": "python3-tkinter", "void": "tk", "suse": "tk", "alpine": "tk"}},
 }
 
 PM_COMMANDS = {
@@ -137,13 +137,25 @@ def distro_family(data):
     return "unknown", distro_id or "unknown"
 
 
+def _module_present(name):
+    try:
+        if importlib.util.find_spec(name) is None:
+            return False
+        # tkinter package without the _tkinter C extension is a broken install.
+        if name == "tkinter":
+            return importlib.util.find_spec("_tkinter") is not None
+        return True
+    except Exception:
+        return False
+
+
 def check_deps():
     missing = []
     for logical, spec in DEPS.items():
         if spec["cmd"]:
             if not shutil.which(spec["cmd"]):
                 missing.append(logical)
-        elif importlib.util.find_spec("PyQt6") is None:
+        elif spec.get("module") and not _module_present(spec["module"]):
             missing.append(logical)
     return missing
 

@@ -1,5 +1,5 @@
 {
-    "version": "1.7.0",
-    "versionpreview": "Real commands in PATH instead of aliases, one installer for every distro!",
+    "version": "2.0.0",
+    "versionpreview": "Tkinter instead of PyQt6, real commands in PATH, one installer for every distro!",
     "versiontype": "Really stable ig"
 }
