@@ -37,7 +37,7 @@ DEPS = {
     "cava": {"cmd": "cava", "pkg": {"arch": "cava", "debian": "cava", "fedora": "cava", "void": "cava", "suse": "cava", "alpine": "cava"}},
     "socat": {"cmd": "socat", "pkg": {"arch": "socat", "debian": "socat", "fedora": "socat", "void": "socat", "suse": "socat", "alpine": "socat"}},
     "libnotify": {"cmd": "notify-send", "pkg": {"arch": "libnotify", "debian": "libnotify-bin", "fedora": "libnotify", "void": "libnotify", "suse": "libnotify", "alpine": "libnotify"}},
-    "tkinter": {"cmd": None, "module": "tkinter", "pkg": {"arch": "tk", "debian": "python3-tk", "fedora": "python3-tkinter", "void": "tk", "suse": "tk", "alpine": "tk"}},
+    "tkinter": {"cmd": None, "module": "tkinter", "pkg": {"arch": "tk", "debian": "python3-tk", "fedora": "python3-tkinter", "void": "python3-tkinter", "suse": "python3-tk", "alpine": "python3-tkinter"}},
 }
 
 PM_COMMANDS = {

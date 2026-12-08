@@ -43,3 +43,7 @@
 2026-12-08 (2.0 fixup) — raw.githubusercontent.com/<repo>/main/<file> отдавал закэшированный 404 на новые файлы (install.py), хотя на main файл уже был (проверено по sha и API).
 - Починили: GITHUB_RAW_URL в install.py/playlistupd.py и шимах installators переехал на github.com/.../raw/refs/heads/main/ (302 на актуальный raw, urllib следует редиректу).
 - Проверено: version.json и install.py через новый URL отдаются 200.
+
+2026-12-08 (2.0.1) — plp-config падал с ModuleNotFoundError: No module named 'tkinter' на Void после установки.
+- Причина: в DEPS для void/suse/alpine стоял пакет tk — это только либы Tcl/Tk, модуль python _tkinter им не поставляется. Проверено по репозиторию Void (xbps-query): нужен python3-tkinter.
+- Починили маппинг: void/alpine -> python3-tkinter, suse -> python3-tk; arch оставлен tk (там _tkinter внутри пакета python, tk — стандартная рекомендация), debian python3-tk и fedora python3-tkinter были верны.
