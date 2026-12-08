@@ -12,7 +12,7 @@ import sys
 import tempfile
 import urllib.request
 
-URL = "https://raw.githubusercontent.com/andrew1284prod/PlayListPlayer/main/install.py"
+URL = "https://github.com/andrew1284prod/PlayListPlayer/raw/refs/heads/main/install.py"
 
 
 def main():
