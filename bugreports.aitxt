@@ -39,3 +39,7 @@
 - install.py: зависимость PyQt6 -> tkinter (arch/void/suse/alpine: tk, debian: python3-tk, fedora: python3-tkinter). Заодно починили _module_present: find_spec может бросать ValueError/ImportError, плюс проверяем _tkinter C-расширение отдельно.
 - Ветка installators: setup.py/apt_setup.py/dnf_setup.py заменены на тонкие шимы, скачивающие актуальный install.py с main и запускающие его с теми же аргументами. Старые команды из чужих README продолжают работать.
 - Проверено: стаб-тесты Tk-логики (load/save round-trip с нормализацией URL, качество Balanced/Potato, смена языка), песочница-установка 2.0 в фейковый HOME, dry-run на Void показывает xbps с tk вместо python3-pyqt6. Живой Tk-GUI не запускался: на этой машине нет ни tkinter, ни Xvfb.
+
+2026-12-08 (2.0 fixup) — raw.githubusercontent.com/<repo>/main/<file> отдавал закэшированный 404 на новые файлы (install.py), хотя на main файл уже был (проверено по sha и API).
+- Починили: GITHUB_RAW_URL в install.py/playlistupd.py и шимах installators переехал на github.com/.../raw/refs/heads/main/ (302 на актуальный raw, urllib следует редиректу).
+- Проверено: version.json и install.py через новый URL отдаются 200.

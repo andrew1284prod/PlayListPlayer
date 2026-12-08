@@ -12,7 +12,7 @@ import sys
 import urllib.request
 
 ROOT_DIR = os.path.dirname(os.path.realpath(__file__))
-GITHUB_RAW_URL = "https://raw.githubusercontent.com/andrew1284prod/PlayListPlayer/main/"
+GITHUB_RAW_URL = "https://github.com/andrew1284prod/PlayListPlayer/raw/refs/heads/main/"
 APP_FILES = ["gui_config.py", "run_mpv.py", "playlistupd.py", "install.py", "version.json"]
 
 # Canonical commands (like whoami: real executables/symlinks in PATH, not shell aliases).

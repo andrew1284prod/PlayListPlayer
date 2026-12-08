@@ -12,7 +12,7 @@ import json
 ROOT_DIR = os.path.dirname(os.path.realpath(__file__))
 CONFIG_DIR = os.path.join(ROOT_DIR, "configs")
 TMP_DIR = "/tmp/playlist_update_check"
-GITHUB_RAW_URL = "https://raw.githubusercontent.com/andrew1284prod/playlistplayer/main/"
+GITHUB_RAW_URL = "https://github.com/andrew1284prod/PlayListPlayer/raw/refs/heads/main/"
 
 # Файлы
 VERSION_FILE = "version.json"
