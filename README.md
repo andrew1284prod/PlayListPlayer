@@ -46,3 +46,7 @@ git clone https://github.com/andrew1284prod/PlayListPlayer.git && cd PlayListPla
 - Файлы приложения — в `~/.local/share/playlistplayer` (или `/usr/local/share/playlistplayer` с `--system`), конфиг — в `~/.config/playlistplayer`
 - Настоящие команды в PATH (не алиасы, работают в zsh/bash/fish и вне интерактивной оболочки): `plp` — плеер, `plp-config` — настройки, `plp-update` — обновление. Старые имена `playlist`, `playlistconfig`, `playlistupdate`, `playlistupd` продолжают работать как симлинки. Старые алиасы из `.bashrc`/`.zshrc` установщик убирает сам
 - Опции: `--system`, `--install-dir DIR`, `--bin-dir DIR`, `--skip-deps`, `--dry-run` (только план, ничего не пишет)
+
+---
+
+**AI-Assisted:** Andrew1284prod is not a coder — ideas and testing are his, the code is written by AI (Muse Ember).
