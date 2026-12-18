@@ -49,4 +49,5 @@ git clone https://github.com/andrew1284prod/PlayListPlayer.git && cd PlayListPla
 
 ---
 
-**AI-Assisted:** Andrew1284prod is not a coder — ideas and testing are his, the code is written by AI (Muse Ember).
+**AI-Assisted:** Andrew1284prod is not a coder — ideas & testing are his, the code is written by AI.
+**AI-ассистировано:** автор — не кодер (идеи и тесты — Andrew1284prod), код пишет ИИ.
