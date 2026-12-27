@@ -14,7 +14,7 @@ import (
 
 const (
 	BuildName = "build-4"
-	Version   = "4.2.0"
+	Version   = "4.2.1"
 	taglineGH = "https://github.com/andrew1284prod/PlayListPlayer"
 )
 
@@ -78,7 +78,6 @@ type Config struct {
 	Loudnorm           bool     `json:"loudnorm"`
 	AllowNotifications bool     `json:"allow_notifications"`
 	CacheStreams       bool     `json:"cache_streams"`
-	LyricsEnabled      bool     `json:"lyrics_enabled"`
 	WaveformSmooth     bool     `json:"waveform_smooth"`
 	RestoreSession     bool     `json:"restore_session"`
 	Theme              string   `json:"theme"`
@@ -92,13 +91,12 @@ type Config struct {
 	AccentOverride     string   `json:"accent_override"`
 	BorderStyle        string   `json:"border_style"`
 	DiscStyle          string   `json:"disc_style"`
-	LyricsMode         string   `json:"lyrics_mode"`
 	DiscScale          float64  `json:"disc_scale"`
 	extra              map[string]json.RawMessage
 }
 
 var boolKeys = []string{"shuffle", "loop", "prefetch", "gapless", "loudnorm",
-	"allow_notifications", "cache_streams", "lyrics_enabled", "waveform_smooth", "restore_session"}
+	"allow_notifications", "cache_streams", "waveform_smooth", "restore_session"}
 
 func sysLang() string {
 	for _, env := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
@@ -117,11 +115,11 @@ func defaultConfig() Config {
 	return Config{
 		Lang: "en", Volume: 70, YtdlFormat: "bestaudio",
 		Shuffle: true, Loop: true, Loudnorm: true, AllowNotifications: true,
-		LyricsEnabled: true, WaveformSmooth: true, RestoreSession: true,
+		WaveformSmooth: true, RestoreSession: true,
 		Theme: "catppuccin", VizStyle: "spectrum", Artwork: "disc",
 		SpinSpeed: 1.0, LocalMusicDirs: []string{"~/Music"}, MpvExtraArgs: []string{},
 		GradStyle: "diagonal", AccentOverride: "auto", BorderStyle: "rounded",
-		DiscStyle: "classic", LyricsMode: "karaoke", DiscScale: 1.0,
+		DiscStyle: "classic", DiscScale: 1.0,
 		extra: map[string]json.RawMessage{},
 	}
 }
@@ -215,9 +213,6 @@ func loadConfig() Config {
 	}
 	if !contains([]string{"classic", "minimal", "rings"}, conf.DiscStyle) {
 		conf.DiscStyle = "classic"
-	}
-	if !contains([]string{"karaoke", "plain"}, conf.LyricsMode) {
-		conf.LyricsMode = "karaoke"
 	}
 	if conf.DiscScale == 0 {
 		conf.DiscScale = 1.0
@@ -424,18 +419,17 @@ var stringsTable = map[string]map[string]string{
 		"queue":         "ОЧЕРЕДЬ", "queue_empty": "ОЧЕРЕДЬ ПУСТА",
 		"volume_bar": "VOLUME BAR", "meta_name": "Name", "meta_artist": "Artist", "meta_year": "year",
 		"meta_album": "album", "meta_type": "type", "meta_format": "format", "meta_size": "file size",
-		"meta_location": "location", "meta_bitrate": "bitrate", "no_lyrics": "—",
+		"meta_location": "location", "meta_bitrate": "bitrate",
 		"log_title": "CONSOLE LOG", "mode_word": "режим", "artwork_word": "арт", "quit_hint": "выход",
 		"hover_exit": "выход (клик)", "hover_prev": "предыдущий трек", "hover_play": "играть/пауза",
 		"hover_next": "следующий трек", "hover_disc": "диск: drag — перемотка, клик — пауза, колесо — ±10s, ПКМ — режим",
 		"hover_wave": "прогресс: клик/драг — перемотка, колесо — ±10s", "hover_queue": "очередь: клик — выбор, даблклик — играть, ПКМ — убрать",
 		"grad_style": "Градиент фона", "accent_override": "Акцент (поверх темы)", "border_style": "Стиль рамок",
-		"disc_style": "Стиль диска", "lyrics_mode": "Анимация лирики", "disc_scale": "Размер диска",
-		"cache_streams": "Кэшировать потоки YouTube", "lyrics_on": "Синхронные лирики (LRCLIB)",
-		"artwork": "Артворк слева", "wave_smooth": "Waveform smooth", "restore_session": "Восстанавливать сессию",
+		"disc_style": "Стиль диска", "disc_scale": "Размер диска",
+		"cache_streams": "Кэшировать потоки YouTube",
+		"artwork":       "Артворк слева", "wave_smooth": "Waveform smooth", "restore_session": "Восстанавливать сессию",
 		"settings_save": "s — сохранить и выйти, Esc — отмена",
 		"downloading":   "Качаю...", "saved_to": "Сохранено в", "already_local": "Уже локальный файл",
-		"lyrics_retry": "Лирики перезапрошены",
 	},
 	"en": {
 		"now_playing": "Now playing", "paused": "Paused", "loading": "Loading",
@@ -457,18 +451,17 @@ var stringsTable = map[string]map[string]string{
 		"queue":         "QUEUE", "queue_empty": "QUEUE IS EMPTY",
 		"volume_bar": "VOLUME BAR", "meta_name": "Name", "meta_artist": "Artist", "meta_year": "year",
 		"meta_album": "album", "meta_type": "type", "meta_format": "format", "meta_size": "file size",
-		"meta_location": "location", "meta_bitrate": "bitrate", "no_lyrics": "—",
+		"meta_location": "location", "meta_bitrate": "bitrate",
 		"log_title": "CONSOLE LOG", "mode_word": "mode", "artwork_word": "art", "quit_hint": "quit",
 		"hover_exit": "quit (click)", "hover_prev": "previous track", "hover_play": "play/pause",
 		"hover_next": "next track", "hover_disc": "disc: drag — scrub, click — pause, wheel — ±10s, right-click — mode",
 		"hover_wave": "progress: click/drag — seek, wheel — ±10s", "hover_queue": "queue: click — select, double-click — play, right-click — remove",
 		"grad_style": "Background gradient", "accent_override": "Accent override", "border_style": "Border style",
-		"disc_style": "Disc style", "lyrics_mode": "Lyrics animation", "disc_scale": "Disc size",
-		"cache_streams": "Cache YouTube streams", "lyrics_on": "Synced lyrics (LRCLIB)",
-		"artwork": "Left artwork", "wave_smooth": "Waveform smooth", "restore_session": "Restore session",
+		"disc_style": "Disc style", "disc_scale": "Disc size",
+		"cache_streams": "Cache YouTube streams",
+		"artwork":       "Left artwork", "wave_smooth": "Waveform smooth", "restore_session": "Restore session",
 		"settings_save": "s — save & exit, Esc — cancel",
 		"downloading":   "Downloading...", "saved_to": "Saved to", "already_local": "Already a local file",
-		"lyrics_retry": "Lyrics re-fetched",
 	},
 }
 

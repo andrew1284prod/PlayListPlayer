@@ -477,7 +477,7 @@ func (a *App) drawPlayer() {
 		}
 	}
 	footerH, topbarH := 1, 3
-	lyricsH, titleH, waveH, barH, buttonsH := 6, 2, 3, 1, 3
+	titleH, waveH, barH, buttonsH := 2, 3, 1, 3
 	dq0 := a.displayQueue()
 	panelsH := len(dq0) + 2
 	if panelsH < 6 {
@@ -489,10 +489,10 @@ func (a *App) drawPlayer() {
 	if panelsH < 4 {
 		panelsH = 4
 	}
-	artH := a.h - topbarH - lyricsH - titleH - waveH - barH - buttonsH - panelsH - footerH
+	artH := a.h - topbarH - titleH - waveH - barH - buttonsH - panelsH - footerH
 	if artH < 10 {
 		artH = 10
-		panelsH = maxInt(4, a.h-topbarH-artH-lyricsH-titleH-waveH-barH-buttonsH-footerH)
+		panelsH = maxInt(4, a.h-topbarH-artH-titleH-waveH-barH-buttonsH-footerH)
 	}
 	artCols := minInt(a.w-8, artH*2)
 	artRows := artCols / 2
@@ -519,81 +519,6 @@ func (a *App) drawPlayer() {
 	}
 	a.drawArtRows(artX, artY, rows)
 	a.recordBBox = &bbox{X: artX, Y: artY, W: artCols, H: artRows}
-	// no hover border around the disc: it clipped the artwork edges
-	// lyrics centered (prev/cur/next) with karaoke animation
-	ly := artY + artRows
-	if len(a.lyricsLines) > 0 {
-		idx := lyricIndex(a.lyricsLines, st.TimePos)
-		if a.conf.LyricsMode == "plain" {
-			for _, pr := range [][2]int{{-1, idx - 1}, {0, idx}, {1, idx + 1}} {
-				off, li := pr[0], pr[1]
-				if li < 0 || li >= len(a.lyricsLines) {
-					continue
-				}
-				fg := a.theme.fg
-				bold := false
-				if off == 0 {
-					fg = a.theme.accent
-					bold = true
-				} else if off < 0 {
-					fg = a.theme.muted
-				}
-				a.textCenter(ly+off+2, a.lyricsLines[li].Text, fg, bold, minInt(a.w-8, 100))
-			}
-		} else {
-			frac := lyricSweep(a.lyricsLines, idx, st.TimePos)
-			glowFg := a.theme.accent
-			if int(time.Now().UnixMilli()/300)%2 == 1 {
-				glowFg = a.theme.accent2
-			}
-			for _, pr := range [][2]int{{-2, idx - 2}, {-1, idx - 1}, {0, idx}, {1, idx + 1}, {2, idx + 2}} {
-				off, li := pr[0], pr[1]
-				if li < 0 || li >= len(a.lyricsLines) {
-					continue
-				}
-				rowY := ly + off + 2
-				maxW := minInt(a.w-8, 100)
-				runes := []rune(a.lyricsLines[li].Text)
-				if len(runes) > maxW {
-					runes = append(runes[:maxW-1], '…')
-				}
-				x0 := (a.w - len(runes)) / 2
-				if x0 < 0 {
-					x0 = 0
-				}
-				if off == 0 {
-					for i, ch := range runes {
-						a.cell(x0+1+i, rowY, ch, a.theme.recordDark, false)
-					}
-					played := int(frac * float64(len(runes)))
-					for i, ch := range runes {
-						if i < played {
-							a.cell(x0+i, rowY, ch, glowFg, true)
-						} else {
-							a.cell(x0+i, rowY, ch, a.theme.fg, false)
-						}
-					}
-					for i := 0; i < len(runes); i++ {
-						ch, fg := '─', a.theme.muted
-						if i < played {
-							ch, fg = '━', glowFg
-						}
-						a.cell(x0+i, ly+3, ch, fg, false)
-					}
-				} else {
-					fg := a.theme.fg
-					if off < 0 {
-						fg = a.theme.muted
-					}
-					for i, ch := range runes {
-						a.cell(x0+i, rowY, ch, fg, false)
-					}
-				}
-			}
-		}
-	} else {
-		a.textCenter(ly+2, a.t("no_lyrics"), a.theme.muted, false, a.w-8)
-	}
 
 	// title + artist above progress
 	meta := a.currentMeta()
@@ -611,7 +536,7 @@ func (a *App) drawPlayer() {
 	if sub == "" {
 		sub = "—"
 	}
-	ty := ly + lyricsH
+	ty := artY + artRows
 	a.textCenter(ty, title, a.theme.accent, true, a.w-8)
 	a.textCenter(ty+1, sub, a.theme.muted, false, a.w-8)
 	// waveform
@@ -906,7 +831,7 @@ func (a *App) drawHelp() {
 		"↑ / ↓ — queue cursor          Enter — play selected queue item",
 		"d — remove from playlist      u / D — move queue item up/down",
 		"m — play mode cycle           x — mute      w — waveform smooth/raw",
-		"y — save stream locally       l — retry lyrics",
+		"y — save stream locally       l — refresh current",
 		"s — settings                  t — console log   ? — this help",
 		"mouse: click buttons, drag disc — scrub, click disc — pause",
 		"wheel over disc/waveform — seek, over volume — volume",

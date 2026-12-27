@@ -148,19 +148,6 @@ func artEqual(a, b [][]ArtCell) bool {
 	return true
 }
 
-func TestLyricsParseAndIndex(t *testing.T) {
-	lines := parseLRC("[00:01.50]first\n[00:03.25]second\n[01:00]minute")
-	if len(lines) != 3 || lines[0].Text != "first" {
-		t.Fatalf("parse = %+v", lines)
-	}
-	if lyricIndex(lines, 0) != -1 || lyricIndex(lines, 2.0) != 0 || lyricIndex(lines, 61) != 2 {
-		t.Fatal("lyricIndex wrong")
-	}
-	if cleanTitle("Song (Official Video)") != "Song" {
-		t.Fatalf("cleanTitle = %q", cleanTitle("Song (Official Video)"))
-	}
-}
-
 func TestVolumeBarClamp(t *testing.T) {
 	// regression: volume >100 (up to 130) used to panic with negative Repeat
 	for _, vol := range []int{-10, 0, 50, 100, 130, 200} {

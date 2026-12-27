@@ -46,10 +46,6 @@ type resTheme struct {
 	grad        []tcell.Color // 24 diagonal steps
 }
 
-type lyricsResult struct {
-	Key   string
-	Lines []LyricLine
-}
 type waveResult struct {
 	Path string
 	Raw  []float64
@@ -107,38 +103,34 @@ type App struct {
 	logs          []string
 	logFile       *os.File
 	// browse/playback state
-	queue           []Entry
-	queueHistory    []Entry
-	mode            string
-	listContext     []Entry
-	contextIndex    int
-	current         *Entry
-	mpdPlaylist     []Entry
-	plAt            time.Time
-	plPos           int
-	plHasPos        bool
-	plRunning       bool
-	queueCursor     int
-	queueScroll     int
-	lyricsLines     []LyricLine
-	lyricsKey       string
-	lyricsTitleSeen string
-	waveformRaw     []float64
-	waveformFor     string
-	waveCacheKey    string
-	waveCache       []int
-	mutePrev        *int
-	initialPlayed   bool
-	eofHandledAt    time.Time
-	lyricsCh        chan lyricsResult
-	waveCh          chan waveResult
-	dlCh            chan dlResult
-	plCh            chan []Entry
-	lastClickIdx    int
-	lastClickAt     time.Time
-	quitRequested   bool
-	w, h            int
-	gradCacheKey    string
+	queue         []Entry
+	queueHistory  []Entry
+	mode          string
+	listContext   []Entry
+	contextIndex  int
+	current       *Entry
+	mpdPlaylist   []Entry
+	plAt          time.Time
+	plPos         int
+	plHasPos      bool
+	plRunning     bool
+	queueCursor   int
+	queueScroll   int
+	waveformRaw   []float64
+	waveformFor   string
+	waveCacheKey  string
+	waveCache     []int
+	mutePrev      *int
+	initialPlayed bool
+	eofHandledAt  time.Time
+	waveCh        chan waveResult
+	dlCh          chan dlResult
+	plCh          chan []Entry
+	lastClickIdx  int
+	lastClickAt   time.Time
+	quitRequested bool
+	w, h          int
+	gradCacheKey  string
 }
 
 type retryKey struct {
@@ -153,7 +145,7 @@ func NewApp(conf Config, initialURL string, startSettings bool) *App {
 		conf: conf, lang: conf.Lang, initialURL: initialURL,
 		screenName: "player", viz: NewVisualizer(), angle: 0.7, sphereYaw: 0.5,
 		attempts: map[retryKey]int{}, smoothed: make([]float64, nBands), peaks: make([]float64, nBands),
-		mode: "list", lyricsCh: make(chan lyricsResult, 4), waveCh: make(chan waveResult, 4),
+		mode: "list", waveCh: make(chan waveResult, 4),
 		dlCh: make(chan dlResult, 4), plCh: make(chan []Entry, 4), plPos: -1,
 	}
 	if startSettings {
@@ -446,8 +438,6 @@ func (a *App) playEntry(entry Entry, context []Entry, idx int) bool {
 		a.listContext = append([]Entry{}, context...)
 		a.contextIndex = idx
 	}
-	a.lyricsLines = nil
-	a.lyricsKey = ""
 	a.waveformRaw = nil
 	a.waveformFor = ""
 	a.eofHandledAt = time.Time{}
@@ -543,9 +533,6 @@ func (a *App) loadEntryNow(entry Entry) {
 		}
 		a.startWaveform(entry)
 	}
-	if entry.Kind != "ytplaylist" {
-		a.startLyrics(entry, false)
-	}
 	a.saveSnapshot()
 }
 
@@ -560,22 +547,6 @@ func (a *App) startWaveform(entry Entry) {
 	}(entry.Path)
 }
 
-func (a *App) startLyrics(entry Entry, force bool) {
-	if !a.conf.LyricsEnabled {
-		return
-	}
-	key := lyricsKeyFor(entry)
-	if !force && key == a.lyricsKey {
-		return
-	}
-	a.lyricsKey = key
-	a.lyricsLines = nil
-	go func(e Entry, k string) {
-		lines := lyricsForEntry(e)
-		a.lyricsCh <- lyricsResult{Key: k, Lines: lines}
-	}(entry, key)
-}
-
 func (a *App) processJobs() {
 	for {
 		select {
@@ -583,13 +554,6 @@ func (a *App) processJobs() {
 			a.plRunning = false
 			if len(pl) > 0 {
 				a.mpdPlaylist = pl
-			}
-		case lr := <-a.lyricsCh:
-			if lr.Key == a.lyricsKey {
-				a.lyricsLines = lr.Lines
-				if len(lr.Lines) > 0 {
-					a.log(fmt.Sprintf("lyrics: %d lines", len(lr.Lines)))
-				}
 			}
 		case wr := <-a.waveCh:
 			if a.current != nil && wr.Path == a.current.Path {

@@ -6,7 +6,6 @@ import (
 	"math"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -42,7 +41,6 @@ func (a *App) settingsRowsFor(conf *Config) []setRow {
 		{"loudnorm", a.t("loudnorm"), "toggle", onoff(conf.Loudnorm)},
 		{"allow_notifications", a.t("notifications"), "toggle", onoff(conf.AllowNotifications)},
 		{"cache_streams", a.t("cache_streams"), "toggle", onoff(conf.CacheStreams)},
-		{"lyrics_enabled", a.t("lyrics_on"), "toggle", onoff(conf.LyricsEnabled)},
 		{"waveform_smooth", a.t("wave_smooth"), "toggle", onoff(conf.WaveformSmooth)},
 		{"restore_session", a.t("restore_session"), "toggle", onoff(conf.RestoreSession)},
 		{"theme", a.t("theme"), "cycle", conf.Theme},
@@ -53,7 +51,6 @@ func (a *App) settingsRowsFor(conf *Config) []setRow {
 		{"spin_speed", a.t("spin"), "slider", fmt.Sprintf("%.2fx", conf.SpinSpeed)},
 		{"grad_style", a.t("grad_style"), "cycle", conf.GradStyle},
 		{"border_style", a.t("border_style"), "cycle", conf.BorderStyle},
-		{"lyrics_mode", a.t("lyrics_mode"), "cycle", conf.LyricsMode},
 		{"language", a.t("language"), "cycle", langName(a.lang)},
 		{"reset", a.t("reset"), "action", "⟲"},
 		{"back", a.t("back"), "action", "↵"},
@@ -151,8 +148,6 @@ func (a *App) cycleValue(key string, delta int, conf *Config) {
 		conf.BorderStyle = cycleList(conf.BorderStyle, []string{"rounded", "square", "minimal"}, delta)
 	case "disc_style":
 		conf.DiscStyle = cycleList(conf.DiscStyle, []string{"classic", "minimal", "rings"}, delta)
-	case "lyrics_mode":
-		conf.LyricsMode = cycleList(conf.LyricsMode, []string{"karaoke", "plain"}, delta)
 	case "language":
 		langs := []string{"ru", "en"}
 		cur := 0
@@ -182,8 +177,6 @@ func (a *App) changeSetting(key string, delta int, conf *Config) {
 		conf.AllowNotifications = !conf.AllowNotifications
 	case "cache_streams":
 		conf.CacheStreams = !conf.CacheStreams
-	case "lyrics_enabled":
-		conf.LyricsEnabled = !conf.LyricsEnabled
 	case "waveform_smooth":
 		conf.WaveformSmooth = !conf.WaveformSmooth
 	case "restore_session":
@@ -525,14 +518,6 @@ func (a *App) handlePlayerKey(ev *tcell.EventKey) bool {
 		a.setStatus("waveform: "+style, 3)
 	case 'y', 'Y':
 		a.saveStream()
-	case 'l', 'L':
-		if a.current != nil {
-			key := lyricsKeyFor(*a.current)
-			_ = os.Remove(filepath.Join(cacheDir(), "lrc", shaStr(key)+".lrc"))
-			a.lyricsKey = ""
-			a.startLyrics(*a.current, true)
-			a.setStatus(a.t("lyrics_retry"), 3)
-		}
 	case 's', 'S':
 		a.ensureEngine()
 		a.openSettings()
@@ -813,23 +798,6 @@ func (a *App) tick(dt time.Duration) {
 	a.checkEof()
 	if st.Title != "" {
 		a.notifyTitle(st.Title)
-		if a.current != nil && a.current.Kind == "ytplaylist" && st.Title != a.lyricsTitleSeen {
-			a.lyricsTitleSeen = st.Title
-			md := st.Metadata
-			artist := md["artist"]
-			if artist == "" {
-				artist = md["uploader"]
-			}
-			if artist == "" {
-				artist = md["channel"]
-			}
-			synth := Entry{Kind: "ytvideo", Path: st.Path, URL: st.Path, Title: st.Title, Artist: artist}
-			if st.Duration > 0 {
-				d := st.Duration
-				synth.Duration = &d
-			}
-			a.startLyrics(synth, false)
-		}
 	}
 	_ = strings.TrimSpace
 }
