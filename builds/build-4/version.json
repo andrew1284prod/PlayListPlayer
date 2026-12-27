@@ -1,6 +1,0 @@
-{
-    "build": 4,
-    "version": "4.2.7",
-    "versionpreview": "Go + tcell rewrite: static binary, same TUI/features as build-3.0.5, no Python runtime needed",
-    "versiontype": "build-4"
-}

@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Playlist Player
-Comment=Terminal music player (build-2 TUI, spinning vinyl)
-Exec=plp
-Icon=playlistplayer
-Terminal=true
-Categories=AudioVideo;Audio;Player;

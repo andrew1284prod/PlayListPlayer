@@ -5,20 +5,15 @@
 PlaylistPlayer is a lightweight terminal player for playing YouTube playlists.
 No browsers, no heavy GUIs, and no background bloat. Just pure audio, visualization, the terminal, and your depression.
 
-## Builds
+## Build
 
-The repo is organized by builds. Each build is a self-contained snapshot
-under `builds/build-N/` with its own git tag of the same name.
+Current build is [build-5](builds/build-5/README.md) (`build-5.0.0`).
 
-| Build | Tag | What it is | Stack |
-|---|---|---|---|
-| [build-1](builds/build-1/README.md) | `build-1` | Legacy version: tmux session + cava + mpv, Tkinter settings window | tmux · cava · mpv · yt-dlp · tkinter |
-| [build-2](builds/build-2/README.md) | `build-2` | Rewritten own TUI player: spinning vinyl record, built-in visualizer, in-TUI settings, mpv IPC engine, 403 retry fix | curses TUI · mpv · yt-dlp · parec/ffmpeg |
-| [build-3](builds/build-3/README.md) | `build-3` | Browse-mode TUI: Braille disk/sphere artwork, synced lyrics, waveform progress, library + queue, fuzzy/YouTube search | curses TUI · mpv · yt-dlp · parec/ffmpeg/ffprobe |
-| [build-4](builds/build-4/README.md) | `build-4` | Go rewrite of build-3: static binary, tcell TUI, same features, no Python runtime | Go · tcell · mpv · yt-dlp · parec/ffmpeg/ffprobe |
-| [build-5](builds/build-5/README.md) | `build-5.0.0` | build-4 + uninstall from settings, volume drag fix, adaptive self-updater | Go · tcell · mpv · yt-dlp · parec/ffmpeg/ffprobe |
+- Go + tcell TUI, static binary, no Python runtime
+- mpv + yt-dlp + ffmpeg/parec/ffprobe for playback, metadata, waveform and visualizer
+- Uninstall from settings, adaptive self-updater
 
-## Install (current build = build-5)
+## Install
 
 AppImage bootstrap installer (downloads the Python program, registers
 `plp`/`plp-config`/`plp-update` in PATH, works on any distro with
