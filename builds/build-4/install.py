@@ -229,7 +229,9 @@ def _copy(src, dst, dry_run=False):
         return
     _mkdir(os.path.dirname(dst))
     try:
-        shutil.copy2(src, dst)
+        tmp = dst + ".tmp-install"
+        shutil.copy2(src, tmp)
+        os.replace(tmp, dst)  # rename over a running binary works (copy2 would ETXTBSY)
     except PermissionError:
         _run_privileged(_with_sudo(["sudo", "cp", src, dst]))
 
