@@ -48,9 +48,8 @@ func (a *App) settingsRowsFor(conf *Config) []setRow {
 		{"artwork", a.t("artwork"), "cycle", conf.Artwork},
 		{"disc_style", a.t("disc_style"), "cycle", conf.DiscStyle},
 		{"disc_scale", a.t("disc_scale"), "slider", fmt.Sprintf("%d%%", int(conf.DiscScale*100))},
-		{"spin_speed", a.t("spin"), "slider", fmt.Sprintf("%.2fx", conf.SpinSpeed)},
+		{"spin_period_sec", a.t("spin"), "slider", fmt.Sprintf("%ds", int(conf.SpinPeriodSec+0.5))},
 		{"wheel_seek_sec", a.t("wheel_seek_sec"), "slider", fmt.Sprintf("%ds", int(conf.WheelSeekSec+0.5))},
-		{"drag_seek_sec", a.t("drag_seek_sec"), "slider", fmt.Sprintf("%ds", int(conf.DragSeekSec+0.5))},
 		{"grad_style", a.t("grad_style"), "cycle", conf.GradStyle},
 		{"border_style", a.t("border_style"), "cycle", conf.BorderStyle},
 		{"language", a.t("language"), "cycle", langName(a.lang)},
@@ -199,13 +198,13 @@ func (a *App) changeSetting(key string, delta int, conf *Config) {
 		if conf.DiscScale > 1.0 {
 			conf.DiscScale = 1.0
 		}
-	case "spin_speed":
-		conf.SpinSpeed = math.Round((conf.SpinSpeed+float64(delta)*0.05)*100) / 100
-		if conf.SpinSpeed < 0 {
-			conf.SpinSpeed = 0
+	case "spin_period_sec":
+		conf.SpinPeriodSec += float64(delta) * 1
+		if conf.SpinPeriodSec < 1 {
+			conf.SpinPeriodSec = 1
 		}
-		if conf.SpinSpeed > 3 {
-			conf.SpinSpeed = 3
+		if conf.SpinPeriodSec > 60 {
+			conf.SpinPeriodSec = 60
 		}
 	case "wheel_seek_sec":
 		conf.WheelSeekSec += float64(delta) * 5
@@ -214,14 +213,6 @@ func (a *App) changeSetting(key string, delta int, conf *Config) {
 		}
 		if conf.WheelSeekSec > 120 {
 			conf.WheelSeekSec = 120
-		}
-	case "drag_seek_sec":
-		conf.DragSeekSec += float64(delta) * 5
-		if conf.DragSeekSec < 1 {
-			conf.DragSeekSec = 1
-		}
-		if conf.DragSeekSec > 300 {
-			conf.DragSeekSec = 300
 		}
 	default:
 		a.cycleValue(key, delta, conf)
@@ -678,7 +669,7 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 			insideNow := rb.contains(x, y)
 			if drag.Moved && a.conf.Artwork != "sphere" && a.engine != nil && a.engine.started {
 				// one full manual turn = configurable seconds of track
-				perTurn := a.conf.DragSeekSec
+				perTurn := 10.0
 				if perTurn <= 0 {
 					perTurn = 10
 				}
@@ -876,7 +867,11 @@ func (a *App) tick(dt time.Duration) {
 	st := a.engine.Snapshot()
 	playing := !st.Paused && st.FileLoaded
 	if playing && a.dragging == nil {
-		a.angle += dt.Seconds() * (2 * mathPi / 1.8) * a.conf.SpinSpeed
+		period := a.conf.SpinPeriodSec
+		if period <= 0 {
+			period = 5
+		}
+		a.angle += dt.Seconds() * (2 * mathPi / period)
 	}
 	if playing {
 		a.sphereYaw += dt.Seconds() * 0.5

@@ -14,7 +14,7 @@ import (
 
 const (
 	BuildName = "build-4"
-	Version   = "4.2.5"
+	Version   = "4.2.6"
 	taglineGH = "https://github.com/andrew1284prod/PlayListPlayer"
 )
 
@@ -83,7 +83,7 @@ type Config struct {
 	Theme              string   `json:"theme"`
 	VizStyle           string   `json:"viz_style"`
 	Artwork            string   `json:"artwork"`
-	SpinSpeed          float64  `json:"spin_speed"`
+	SpinPeriodSec      float64  `json:"spin_period_sec"`
 	SocketPath         string   `json:"socket_path"`
 	LocalMusicDirs     []string `json:"local_music_dirs"`
 	MpvExtraArgs       []string `json:"mpv_extra_args"`
@@ -93,7 +93,6 @@ type Config struct {
 	DiscStyle          string   `json:"disc_style"`
 	DiscScale          float64  `json:"disc_scale"`
 	WheelSeekSec       float64  `json:"wheel_seek_sec"`
-	DragSeekSec        float64  `json:"drag_seek_sec"`
 	extra              map[string]json.RawMessage
 }
 
@@ -119,9 +118,9 @@ func defaultConfig() Config {
 		Shuffle: true, Loop: true, Loudnorm: true, AllowNotifications: true,
 		WaveformSmooth: true, RestoreSession: true,
 		Theme: "catppuccin", VizStyle: "spectrum", Artwork: "disc",
-		SpinSpeed: 0.35, LocalMusicDirs: []string{"~/Music"}, MpvExtraArgs: []string{},
+		SpinPeriodSec: 5.0, LocalMusicDirs: []string{"~/Music"}, MpvExtraArgs: []string{},
 		GradStyle: "diagonal", AccentOverride: "auto", BorderStyle: "rounded",
-		DiscStyle: "classic", DiscScale: 1.0, WheelSeekSec: 10, DragSeekSec: 10,
+		DiscStyle: "classic", DiscScale: 1.0, WheelSeekSec: 10,
 		extra: map[string]json.RawMessage{},
 	}
 }
@@ -225,23 +224,20 @@ func loadConfig() Config {
 	if conf.DiscScale > 1.0 {
 		conf.DiscScale = 1.0
 	}
-	if conf.SpinSpeed < 0 {
-		conf.SpinSpeed = 0
+	if conf.SpinPeriodSec <= 0 {
+		conf.SpinPeriodSec = 5.0
 	}
-	if conf.SpinSpeed > 3 {
-		conf.SpinSpeed = 3
+	if conf.SpinPeriodSec < 1 {
+		conf.SpinPeriodSec = 1
+	}
+	if conf.SpinPeriodSec > 60 {
+		conf.SpinPeriodSec = 60
 	}
 	if conf.WheelSeekSec <= 0 {
 		conf.WheelSeekSec = 10
 	}
 	if conf.WheelSeekSec > 120 {
 		conf.WheelSeekSec = 120
-	}
-	if conf.DragSeekSec <= 0 {
-		conf.DragSeekSec = 10
-	}
-	if conf.DragSeekSec > 300 {
-		conf.DragSeekSec = 300
 	}
 	if len(conf.LocalMusicDirs) == 0 {
 		conf.LocalMusicDirs = []string{"~/Music"}
@@ -463,10 +459,10 @@ var stringsTable = map[string]map[string]string{
 		"hover_wave": "прогресс: клик/драг — перемотка, колесо — ±10s", "hover_queue": "очередь: клик — выбор, даблклик — играть, ПКМ — убрать", "hover_volume": "громкость: клик/драг/колесо",
 		"grad_style": "Градиент фона", "accent_override": "Акцент (поверх темы)", "border_style": "Стиль рамок",
 		"disc_style": "Стиль диска", "disc_scale": "Размер диска",
-		"wheel_seek_sec": "Прокрутка мышкой (сек за тик)", "drag_seek_sec": "Прокрут диска (сек за оборот)",
-		"settings_btn":  "настройки",
-		"cache_streams": "Кэшировать потоки YouTube",
-		"artwork":       "Артворк слева", "wave_smooth": "Waveform smooth", "restore_session": "Восстанавливать сессию",
+		"wheel_seek_sec": "Прокрутка колесом мыши (сек за тик)",
+		"settings_btn":   "настройки",
+		"cache_streams":  "Кэшировать потоки YouTube",
+		"artwork":        "Артворк слева", "wave_smooth": "Waveform smooth", "restore_session": "Восстанавливать сессию",
 		"settings_save": "s — сохранить и выйти, Esc — отмена",
 		"downloading":   "Качаю...", "saved_to": "Сохранено в", "already_local": "Уже локальный файл",
 	},
@@ -497,10 +493,10 @@ var stringsTable = map[string]map[string]string{
 		"hover_wave": "progress: click/drag — seek, wheel — ±10s", "hover_queue": "queue: click — select, double-click — play, right-click — remove", "hover_volume": "volume: click/drag/wheel",
 		"grad_style": "Background gradient", "accent_override": "Accent override", "border_style": "Border style",
 		"disc_style": "Disc style", "disc_scale": "Disc size",
-		"wheel_seek_sec": "Mouse wheel seek (sec per tick)", "drag_seek_sec": "Disc drag seek (sec per turn)",
-		"settings_btn":  "settings",
-		"cache_streams": "Cache YouTube streams",
-		"artwork":       "Left artwork", "wave_smooth": "Waveform smooth", "restore_session": "Restore session",
+		"wheel_seek_sec": "Mouse wheel seek (sec per tick)",
+		"settings_btn":   "settings",
+		"cache_streams":  "Cache YouTube streams",
+		"artwork":        "Left artwork", "wave_smooth": "Waveform smooth", "restore_session": "Restore session",
 		"settings_save": "s — save & exit, Esc — cancel",
 		"downloading":   "Downloading...", "saved_to": "Saved to", "already_local": "Already a local file",
 	},

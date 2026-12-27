@@ -387,7 +387,7 @@ func (a *App) drawMini() {
 	// thick progress bar
 	displayPos := st.TimePos
 	if a.dragging != nil && a.dragging.Moved && a.conf.Artwork != "sphere" && a.dragging.Duration > 0 {
-		perTurn := a.conf.DragSeekSec
+		perTurn := 10.0
 		if perTurn <= 0 {
 			perTurn = 10
 		}
@@ -638,7 +638,7 @@ func (a *App) drawPlayer() {
 	}
 	displayPos := st.TimePos
 	if a.dragging != nil && a.dragging.Moved && a.conf.Artwork != "sphere" && a.dragging.Duration > 0 {
-		perTurn := a.conf.DragSeekSec
+		perTurn := 10.0
 		if perTurn <= 0 {
 			perTurn = 10
 		}
