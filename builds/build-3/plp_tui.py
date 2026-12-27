@@ -26,7 +26,7 @@ import time
 import urllib.request
 
 BUILD_NAME = "build-3"
-VERSION = "3.0.2"
+VERSION = "3.0.3"
 APP_DIR = os.path.dirname(os.path.realpath(__file__))
 GITHUB_RAW = "https://github.com/andrew1284prod/PlayListPlayer/raw/refs/heads/main/builds/build-3/"
 CACHE_DIR = os.path.expanduser("~/.cache/playlistplayer")
@@ -1342,6 +1342,7 @@ class App:
         self._seek_bbox = None
         self.lyrics_lines = []
         self.lyrics_key = None
+        self._lyrics_title_seen = ""
         self.waveform_raw = None
         self.waveform_for = None
         self.mute_prev = None
@@ -1591,7 +1592,8 @@ class App:
                         if old.get("path") == entry.get("path"):
                             old.update(entry)
             self._start_waveform(entry)
-        self._start_lyrics(entry)
+        if entry.get("kind") != "ytplaylist":
+            self._start_lyrics(entry)
         self.save_snapshot()
 
     def play_entry(self, entry, context=None, context_index=0):
@@ -1671,7 +1673,7 @@ class App:
             lines = []
             cache = os.path.join(CACHE_DIR, "lrc", _sha(key) + ".lrc")
             text = None
-            if entry.get("kind") == "local":
+            if entry.get("path") and os.path.isfile(entry["path"]):
                 sidecar = os.path.splitext(entry.get("path", ""))[0] + ".lrc"
                 if os.path.isfile(sidecar):
                     try:
@@ -1927,7 +1929,10 @@ class App:
         e = self.current_entry or {}
         md = self.engine.state.metadata if self.engine else {}
         st = self.engine.state if self.engine else EngineState()
-        title = md.get("title") or e.get("title") or st.title or st.path or "—"
+        if e.get("kind") == "ytplaylist":
+            title = st.title or md.get("title") or e.get("title") or "—"
+        else:
+            title = md.get("title") or e.get("title") or st.title or st.path or "—"
         artist = e.get("artist") or md.get("artist") or md.get("uploader") or md.get("channel") or ""
         year = e.get("year") or str(md.get("date") or md.get("upload_date") or "")[:4]
         codec = e.get("format") or md.get("audio_codec") or md.get("format") or ""
@@ -2033,7 +2038,7 @@ class App:
             self.smoothed[i] += (target - self.smoothed[i]) * alpha
             self.peaks[i] = max(target, self.peaks[i] * 0.97)
         footer_h, topbar_h = 1, 3
-        lyrics_h, spectrum_h, title_h, wave_h, bar_h, buttons_h = 3, 3, 2, 3, 1, 3
+        lyrics_h, spectrum_h, title_h, wave_h, bar_h, buttons_h = 3, 0, 2, 3, 1, 3  # spectrum strip removed in 3.0.3
         panels_h = max(6, int(h * 0.24))
         art_h = (h - topbar_h - lyrics_h - spectrum_h - title_h - wave_h - bar_h
                  - buttons_h - panels_h - footer_h)
@@ -2229,7 +2234,6 @@ class App:
             ("waveform_smooth", self.t("wave_smooth"), "toggle", onoff(conf.get("waveform_smooth"))),
             ("restore_session", self.t("restore_session"), "toggle", onoff(conf.get("restore_session"))),
             ("theme", self.t("theme"), "cycle", conf.get("theme", "catppuccin")),
-            ("viz_style", self.t("viz_style"), "cycle", conf.get("viz_style", "spectrum")),
             ("artwork", self.t("artwork"), "cycle", conf.get("artwork", "disc")),
             ("language", self.t("language"), "cycle", "Русский" if self.lang == "ru" else "English"),
             ("reset", self.t("reset"), "action", "⟲"),
@@ -2706,6 +2710,16 @@ class App:
                     self.check_eof()
                     if st.title:
                         self.notify(st.title)
+                        if (self.current_entry or {}).get("kind") == "ytplaylist" \
+                                and st.title != self._lyrics_title_seen:
+                            self._lyrics_title_seen = st.title
+                            md = st.metadata or {}
+                            synth = {"kind": "ytvideo", "path": st.path or st.title,
+                                     "url": st.path or "", "title": st.title,
+                                     "artist": md.get("artist") or md.get("uploader")
+                                     or md.get("channel") or "",
+                                     "duration": st.duration or None}
+                            self._start_lyrics(synth)
                 h, w = win.getmaxyx()
                 if h < 32 or w < 90:
                     win.erase()
