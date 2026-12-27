@@ -17,16 +17,15 @@ Current build: [build-5](builds/build-5/README.md) (`build-5.0.0`)
 
 ## Install
 
-AppImage (installs the binary, registers commands in PATH, works on any distro with `mpv`):
+The AppImage is the installer: it bundles the player,
+mpv (+ its shared libs) and yt-dlp, installs everything into user
+space (no sudo, no package manager), registers the commands in PATH,
+and launches the player. Only host dependency: `ffmpeg`/`ffprobe`
+(visualizer/waveform/metadata degrade without them). `--install-only`
+installs without launching.
 
 ```bash
 cd builds/build-5 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build5-x86_64.AppImage
-```
-
-Or the installer script (detects your distro from `/etc/os-release` and installs dependencies with the native package manager — Arch, Debian/Ubuntu, Fedora, Void, openSUSE, Alpine):
-
-```bash
-git clone https://github.com/andrew1284prod/PlayListPlayer.git && cd PlayListPlayer && python3 builds/build-5/install.py
 ```
 
 Commands after install: `plp` (player), `plp-config` (settings), `plp-update` (update).
@@ -48,16 +47,14 @@ PlaylistPlayer — лёгкий терминальный плеер для пл�
 
 ## Установка
 
-AppImage (ставит бинарник, прописывает команды в PATH, работает на любом дистрибутиве с `mpv`):
+AppImage — он же установщик: внутри бинарь плеера, mpv (со своими
+либами) и yt-dlp; ставит всё в юзерспейс (без sudo и пакетного
+менеджера), прописывает команды в PATH и запускает плеер. Единственная
+зависимость хоста — `ffmpeg`/`ffprobe` (без них деградируют
+визуализатор/waveform/метаданные). `--install-only` — поставить без запуска.
 
 ```bash
 cd builds/build-5 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build5-x86_64.AppImage
-```
-
-Или скрипт-установщик (определяет дистрибутив по `/etc/os-release` и ставит зависимости родным пакетным менеджером — Arch, Debian/Ubuntu, Fedora, Void, openSUSE, Alpine):
-
-```bash
-git clone https://github.com/andrew1284prod/PlayListPlayer.git && cd PlayListPlayer && python3 builds/build-5/install.py
 ```
 
 Команды после установки: `plp` (плеер), `plp-config` (настройки), `plp-update` (обновление).

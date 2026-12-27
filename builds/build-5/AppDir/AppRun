@@ -1,16 +1,19 @@
 #!/bin/sh
-# PlaylistPlayer build-5 AppImage: installs the bundled Go binary
-# (or a fresher release download) to ~/.local/share/playlistplayer,
-# registers plp commands in PATH, then launches it.
-# Host deps: mpv (+ yt-dlp/ffmpeg, see below).
+# PlaylistPlayer build-5 AppImage: THE installer.
+# Installs the bundled Go binary + bundled mpv/yt-dlp (with mpv libs)
+# to ~/.local/share/playlistplayer, writes launcher wrappers into
+# ~/.local/bin (plp, plp-config, plp-update, ...), then launches plp.
+# Bundled deps are preferred; system mpv/yt-dlp are the fallback.
+# ffmpeg/ffprobe stay host deps (visualizer/waveform only).
 set -eu
 
 APPDIR="${APPDIR:-$(dirname "$(readlink -f "$0")")}"
-BUNDLED="$APPDIR/usr/bin/plp"
+BUNDLED_BIN="$APPDIR/usr/bin"
 TARGET="${XDG_DATA_HOME:-$HOME/.local/share}/playlistplayer"
 BIN="${XDG_BIN_HOME:-$HOME/.local/bin}"
+DEPS="$TARGET/deps"
 
-mkdir -p "$TARGET" "$BIN"
+mkdir -p "$TARGET" "$BIN" "$DEPS/bin" "$DEPS/lib"
 
 case "$(uname -m)" in
     aarch64|arm64) RELEASE_ARCH=arm64 ;;
@@ -28,16 +31,42 @@ if [ "${PLP_APPIMAGE_OFFLINE:-0}" != "1" ] && command -v curl >/dev/null 2>&1; t
     rm -f "$TARGET/plp.tmp"
 fi
 if [ "$installed" != "1" ]; then
-    if [ ! -f "$BUNDLED" ]; then
-        echo "error: bundled binary missing: $BUNDLED" >&2
+    if [ ! -f "$BUNDLED_BIN/plp" ]; then
+        echo "error: bundled binary missing: $BUNDLED_BIN/plp" >&2
         exit 1
     fi
-    cp "$BUNDLED" "$TARGET/plp"
+    cp "$BUNDLED_BIN/plp" "$TARGET/plp"
 fi
 chmod 755 "$TARGET/plp"
 
+# Bundled deps next to the installed binary; launcher wrappers put them first in PATH.
+for dep in mpv yt-dlp; do
+    if [ -f "$BUNDLED_BIN/$dep" ]; then
+        cp "$BUNDLED_BIN/$dep" "$DEPS/bin/$dep"
+        chmod 755 "$DEPS/bin/$dep"
+    fi
+done
+if [ -d "$APPDIR/usr/lib" ]; then
+    cp -a "$APPDIR/usr/lib/." "$DEPS/lib/"
+fi
+
+write_wrapper() {
+    cat > "$BIN/$1" <<EOF
+#!/bin/bash
+TARGET="$TARGET"
+DEPS="$DEPS"
+if [ -x "\$DEPS/bin/mpv" ] && "\$DEPS/bin/mpv" --version >/dev/null 2>&1; then
+    export PATH="\$DEPS/bin:\$PATH"
+    export LD_LIBRARY_PATH="\$DEPS/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
+elif [ -x "\$DEPS/bin/yt-dlp" ]; then
+    export PATH="\$DEPS/bin:\$PATH"
+fi
+exec -a "\$0" "\$TARGET/plp" "\$@"
+EOF
+    chmod 755 "$BIN/$1"
+}
 for name in plp plp-config plp-update playlist playlistconfig playlistupdate playlistupd; do
-    ln -sf "$TARGET/plp" "$BIN/$name"
+    write_wrapper "$name"
 done
 
 distro_hint() {
@@ -57,24 +86,30 @@ distro_hint() {
     fi
 }
 
-if ! command -v mpv >/dev/null 2>&1; then
-    echo "error: mpv not found. $(distro_hint mpv)" >&2
+mpv_ok=0
+if [ -x "$DEPS/bin/mpv" ] && LD_LIBRARY_PATH="$DEPS/lib" "$DEPS/bin/mpv" --version >/dev/null 2>&1; then
+    mpv_ok=1
+elif command -v mpv >/dev/null 2>&1; then
+    mpv_ok=1
+fi
+if [ "$mpv_ok" != "1" ]; then
+    echo "error: no working mpv (bundled copy failed, no system mpv). $(distro_hint mpv)" >&2
     echo "app files are installed in $TARGET - install mpv and run: plp" >&2
     exit 1
 fi
 
-if ! command -v yt-dlp >/dev/null 2>&1; then
-    echo "yt-dlp not found, downloading standalone binary to $BIN ..."
+if [ ! -x "$DEPS/bin/yt-dlp" ] && ! command -v yt-dlp >/dev/null 2>&1; then
+    echo "yt-dlp not found, downloading standalone binary to $DEPS/bin ..."
     case "$(uname -m)" in
         aarch64|arm64) asset=yt-dlp_linux_aarch64 ;;
         *) asset=yt-dlp_linux ;;
     esac
     if command -v curl >/dev/null 2>&1 && \
-       curl -fsSL --max-time 120 "https://github.com/yt-dlp/yt-dlp/releases/latest/download/$asset" -o "$BIN/yt-dlp.tmp"; then
-        mv "$BIN/yt-dlp.tmp" "$BIN/yt-dlp"
-        chmod 755 "$BIN/yt-dlp"
+       curl -fsSL --max-time 120 "https://github.com/yt-dlp/yt-dlp/releases/latest/download/$asset" -o "$DEPS/bin/yt-dlp.tmp"; then
+        mv "$DEPS/bin/yt-dlp.tmp" "$DEPS/bin/yt-dlp"
+        chmod 755 "$DEPS/bin/yt-dlp"
     else
-        rm -f "$BIN/yt-dlp.tmp"
+        rm -f "$DEPS/bin/yt-dlp.tmp"
         echo "warning: could not download yt-dlp. $(distro_hint yt-dlp)" >&2
     fi
 fi

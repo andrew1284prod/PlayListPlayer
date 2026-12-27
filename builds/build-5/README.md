@@ -22,34 +22,25 @@ mode/remove, middle-click pause).
 
 ## Install
 
-Dependencies on the host: `mpv`, `yt-dlp`, `ffmpeg`/`ffprobe`
-(visualizer/waveform/metadata). Optional: `parec`, `notify-send`,
-a JS runtime for yt-dlp (`node`/`deno`/`bun`).
+There is one installer: the AppImage. It bundles the player binary,
+mpv (+ its shared libs) and yt-dlp, installs everything into user
+space (`~/.local/share/playlistplayer`, launcher wrappers in
+`~/.local/bin` — no sudo, no package manager), then launches the
+player. Bundled mpv/yt-dlp are preferred; a system copy is the
+fallback if the bundled one won't start.
 
-**Option A — AppImage** (bundles the binary itself; AppRun installs it
-to `~/.local/share/playlistplayer`, registers PATH commands, and
-downloads a standalone yt-dlp if missing):
+Host dependency: `ffmpeg`/`ffprobe` only — visualizer, waveform and
+metadata degrade without them, playback itself works. Optional:
+`parec`, `notify-send`, a JS runtime for yt-dlp (`node`/`deno`/`bun`).
 
 ```bash
 cd builds/build-5 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build5-x86_64.AppImage
 ```
 
-**Option B — Python installer** (same per-distro installer as before;
-uses a locally built `./plp` if present, else downloads the release binary):
-
-```bash
-python3 builds/build-5/install.py
-```
-
-**Option C — build it yourself:**
-
-```bash
-cd builds/build-5 && go build -trimpath -ldflags="-s -w" -o plp . && ./install.py --skip-deps
-```
+`--install-only` installs without launching.
 
 Commands: `plp` · `plp-config` (settings) · `plp-update` (downloads the
 latest release binary). Legacy `playlist*` names keep working.
-Rollback to build-3 any time: `python3 builds/build-3/install.py`.
 
 Controls are the same as build-3 (see `?` inside the app).
 
@@ -75,12 +66,15 @@ hover-подсветкой, очередь-плейлист из mpv, настр
 ретрай против googlevideo-403, мышь везде (drag диска/waveform,
 колесо seek/громкость, ПКМ режим/удаление, СКМ пауза).
 
-Установка: AppImage (`make_appimage.sh` соберёт бинарь сам),
-`builds/build-5/install.py` (тот же дистрибутивный установщик;
-бинарь берёт локальный `./plp` или качает релизный), или
-`go build` вручную. Зависимости хоста: `mpv`, `yt-dlp`,
-`ffmpeg`/`ffprobe`; опционально `parec`, `notify-send`, JS-рантайм
-для yt-dlp. Откат на build-3 — его установщиком.
+Установка — только AppImage: она же установщик. Внутри — бинарь
+плеера, mpv (со своими либами) и yt-dlp; ставится всё в юзерспейс
+(`~/.local/share/playlistplayer`, обёртки-команды в `~/.local/bin`),
+без sudo и пакетного менеджера, потом плеер запускается.
+Бандл-mpv/yt-dlp в приоритете, системные — фолбэк. Зависимость
+хоста одна: `ffmpeg`/`ffprobe` (без них деградируют визуализатор,
+waveform и метаданные; само воспроизведение работает). Опционально:
+`parec`, `notify-send`, JS-рантайм для yt-dlp. `--install-only` —
+поставить без запуска.
 
 **AI-Assisted:** Andrew1284prod is not a coder — ideas & testing are his, the code is written by AI.
 **AI-ассистировано:** автор — не кодер (идеи и тесты — Andrew1284prod), код пишет ИИ.

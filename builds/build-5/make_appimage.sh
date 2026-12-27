@@ -1,8 +1,8 @@
 #!/bin/sh
-# Build the build-5 AppImage: bundles the Go binary itself.
+# Build the build-5 AppImage: the single installer. Bundles the Go binary,
+# mpv (+ its shared libs from the build host) and yt-dlp.
 #   dist/PlaylistPlayer-Build5-<arch>.AppImage
-# Host deps remain: mpv, yt-dlp (auto-downloaded by AppRun if missing),
-# ffmpeg/ffprobe (visualizer/waveform/metadata).
+# Host dep only: ffmpeg/ffprobe (visualizer/waveform/metadata), optional.
 set -eu
 cd "$(dirname "$0")"
 
@@ -20,6 +20,49 @@ fi
 mkdir -p dist AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/scalable/apps
 "$GO" build -trimpath -ldflags="-s -w" -o AppDir/usr/bin/plp .
 chmod 755 AppDir/AppRun AppDir/usr/bin/plp
+
+# Bundle yt-dlp (official standalone binary, cached in dist/cache).
+mkdir -p dist/cache
+case "$ARCH" in
+    aarch64|arm64) YTDLP_ASSET=yt-dlp_linux_aarch64 ;;
+    *) YTDLP_ASSET=yt-dlp_linux ;;
+esac
+if [ ! -x "dist/cache/$YTDLP_ASSET" ]; then
+    echo "downloading yt-dlp ($YTDLP_ASSET) ..."
+    curl -fL --max-time 300 \
+        "https://github.com/yt-dlp/yt-dlp/releases/latest/download/$YTDLP_ASSET" \
+        -o "dist/cache/$YTDLP_ASSET.tmp"
+    mv "dist/cache/$YTDLP_ASSET.tmp" "dist/cache/$YTDLP_ASSET"
+    chmod 755 "dist/cache/$YTDLP_ASSET"
+fi
+cp "dist/cache/$YTDLP_ASSET" AppDir/usr/bin/yt-dlp
+chmod 755 AppDir/usr/bin/yt-dlp
+
+# Bundle host mpv + every lib ldd resolves (except ld-linux/libc: the
+# loader and libc must come from the target system). Best effort:
+# AppRun tests the bundled copy and falls back to a system mpv.
+if command -v mpv >/dev/null 2>&1; then
+    echo "bundling mpv + libs ..."
+    mkdir -p AppDir/usr/lib
+    rm -f AppDir/usr/bin/mpv
+    rm -f AppDir/usr/lib/*.so*
+    cp -L "$(command -v mpv)" AppDir/usr/bin/mpv
+    chmod 755 AppDir/usr/bin/mpv
+    ldd "$(command -v mpv)" | awk '/=> \// {print $3} /^\// {print $1}' | sort -u | \
+    while read -r lib; do
+        case "$lib" in
+            */ld-linux*|*/libc.so*|*/libpthread*|*/libdl.so*|*/librt.so*) ;;
+            *) cp -L "$lib" "AppDir/usr/lib/$(basename "$lib")" 2>/dev/null || true ;;
+        esac
+    done
+    if LD_LIBRARY_PATH="$PWD/AppDir/usr/lib" AppDir/usr/bin/mpv --version >/dev/null 2>&1; then
+        echo "bundled mpv works ($(du -sh AppDir/usr/lib | cut -f1) of libs)"
+    else
+        echo "warning: bundled mpv did not start here; AppRun will fall back to system mpv" >&2
+    fi
+else
+    echo "warning: no mpv on build host, AppImage will rely on system mpv" >&2
+fi
 
 cp AppDir/usr/share/applications/playlistplayer.desktop AppDir/playlistplayer.desktop
 cp AppDir/usr/share/icons/hicolor/scalable/apps/playlistplayer.svg AppDir/playlistplayer.svg
