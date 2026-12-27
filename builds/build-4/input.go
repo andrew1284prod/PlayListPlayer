@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"os/exec"
 	"os/signal"
 	"strings"
 	"syscall"
@@ -537,6 +536,8 @@ func (a *App) handlePlayerKey(ev *tcell.EventKey) bool {
 		a.setStatus("waveform: "+style, 3)
 	case 'y', 'Y':
 		a.saveStream()
+	case 's', 'S':
+		a.openSettings()
 	case 't':
 		a.showLog = true
 		a.logScroll = 0
@@ -572,24 +573,6 @@ func (a *App) bumpVolume(delta int) {
 	if a.engine != nil && a.engine.started {
 		a.engine.SetVolume(a.conf.Volume)
 	}
-}
-
-func (a *App) launchConfigApp() {
-	exe, err := os.Executable()
-	if err != nil || exe == "" {
-		exe = "plp"
-	}
-	cmd := exec.Command(exe, "--config")
-	cmd.Stdout = nil
-	cmd.Stderr = nil
-	cmd.Stdin = nil
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
-		a.setStatus("plp-config: "+err.Error(), 4)
-		return
-	}
-	_ = cmd.Process.Release()
-	a.setStatus("plp-config", 2)
 }
 
 func (a *App) playQueueCursor() {
@@ -802,7 +785,7 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		return
 	}
 	if a.settingsBBox != nil && a.settingsBBox.contains(x, y) {
-		a.launchConfigApp()
+		a.openSettings()
 		return
 	}
 	if a.btnPrev != nil && a.btnPrev.contains(x, y) {
@@ -902,7 +885,7 @@ func (a *App) tick(dt time.Duration) {
 	a.refreshPlaylist(false)
 	a.checkWatchdog()
 	a.checkEof()
-	if st.Title != "" {
+	if st.Title != "" && st.FileLoaded && st.TimePos > 0.05 {
 		a.notifyTitle(st.Title)
 	}
 	_ = strings.TrimSpace
@@ -1030,7 +1013,7 @@ func (a *App) Run() {
 			now := time.Now()
 			dt := now.Sub(lastTick)
 			lastTick = now
-			if a.screenName == "player" {
+			if a.engine != nil && a.engine.started {
 				a.tick(dt)
 			} else {
 				a.processJobs()
@@ -1051,6 +1034,8 @@ func (a *App) draw() {
 			a.screen.Clear()
 			a.drawGradient()
 			a.text(0, 0, a.t("too_small")+" (90x32)", a.theme.warn, true)
+		} else if a.screenName == "settings" {
+			a.drawSettingsMini()
 		} else {
 			a.drawMini()
 		}

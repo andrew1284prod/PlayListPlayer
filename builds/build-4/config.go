@@ -14,7 +14,7 @@ import (
 
 const (
 	BuildName = "build-4"
-	Version   = "4.2.4"
+	Version   = "4.2.5"
 	taglineGH = "https://github.com/andrew1284prod/PlayListPlayer"
 )
 
@@ -458,7 +458,7 @@ var stringsTable = map[string]map[string]string{
 		"meta_album": "album", "meta_type": "type", "meta_format": "format", "meta_size": "file size",
 		"meta_location": "location", "meta_bitrate": "bitrate",
 		"log_title": "CONSOLE LOG", "mode_word": "режим", "artwork_word": "арт", "quit_hint": "выход",
-		"hover_exit": "выход (клик)", "hover_settings": "открыть настройки (plp-config)", "hover_prev": "предыдущий трек", "hover_play": "играть/пауза",
+		"hover_exit": "выход (клик)", "hover_settings": "настройки", "hover_prev": "предыдущий трек", "hover_play": "играть/пауза",
 		"hover_next": "следующий трек", "hover_disc": "диск: drag — перемотка, клик — пауза, колесо — ±10s, ПКМ — режим",
 		"hover_wave": "прогресс: клик/драг — перемотка, колесо — ±10s", "hover_queue": "очередь: клик — выбор, даблклик — играть, ПКМ — убрать", "hover_volume": "громкость: клик/драг/колесо",
 		"grad_style": "Градиент фона", "accent_override": "Акцент (поверх темы)", "border_style": "Стиль рамок",
@@ -474,7 +474,7 @@ var stringsTable = map[string]map[string]string{
 		"now_playing": "Now playing", "paused": "Paused", "loading": "Loading",
 		"engine": "Engine", "viz": "Visualizer", "volume": "Volume",
 		"playlist": "Playlist", "track": "Track", "artist": "Artist", "album": "Album",
-		"hints":    "p pause  n/b next/prev  L/R ±5s  U/D queue  Enter play  t log  ? help  q quit  (settings: plp-config)",
+		"hints":    "p pause  n/b next/prev  L/R ±5s  U/D queue  Enter play  s settings  t log  ? help  q quit",
 		"settings": "Settings (build-4)", "back": "Back to player",
 		"url": "Playlist URL (YouTube or file)", "quality": "Audio quality",
 		"shuffle": "Shuffle", "loop": "Loop playlist",
@@ -492,7 +492,7 @@ var stringsTable = map[string]map[string]string{
 		"meta_album": "album", "meta_type": "type", "meta_format": "format", "meta_size": "file size",
 		"meta_location": "location", "meta_bitrate": "bitrate",
 		"log_title": "CONSOLE LOG", "mode_word": "mode", "artwork_word": "art", "quit_hint": "quit",
-		"hover_exit": "quit (click)", "hover_settings": "open settings (plp-config)", "hover_prev": "previous track", "hover_play": "play/pause",
+		"hover_exit": "quit (click)", "hover_settings": "settings", "hover_prev": "previous track", "hover_play": "play/pause",
 		"hover_next": "next track", "hover_disc": "disc: drag — scrub, click — pause, wheel — ±10s, right-click — mode",
 		"hover_wave": "progress: click/drag — seek, wheel — ±10s", "hover_queue": "queue: click — select, double-click — play, right-click — remove", "hover_volume": "volume: click/drag/wheel",
 		"grad_style": "Background gradient", "accent_override": "Accent override", "border_style": "Border style",

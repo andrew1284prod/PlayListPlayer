@@ -227,6 +227,72 @@ func (a *App) miniButton(x, y int, label string, hovered bool) *bbox {
 	return &bbox{X: x, Y: y, W: runeLen(text), H: 1}
 }
 
+func (a *App) drawSettingsMini() {
+	a.screen.Clear()
+	a.drawGradient()
+	a.recordBBox = nil
+	a.waveformBBox = nil
+	a.progressBBox = nil
+	conf := a.conf
+	if a.draft != nil {
+		conf = *a.draft
+	}
+	rows := a.settingsRowsFor(&conf)
+	if a.settingsIndex >= len(rows) {
+		a.settingsIndex = len(rows) - 1
+	}
+	if a.settingsIndex < 0 {
+		a.settingsIndex = 0
+	}
+	title := a.t("settings")
+	a.textMax(0, 0, title, a.theme.accent, true, a.w)
+	hint := "s/" + a.t("saved") + " Esc " + a.t("back")
+	a.textMax(0, a.h-1, hint, a.theme.muted, false, a.w)
+	a.setListX = 0
+	a.setListW = a.w
+	a.setListY = 2
+	visible := a.h - 3
+	if visible < 1 {
+		visible = 1
+	}
+	start := 0
+	if a.settingsIndex >= visible {
+		start = a.settingsIndex - visible + 1
+	}
+	if start > len(rows)-visible {
+		start = maxInt(0, len(rows)-visible)
+	}
+	for i := 0; i < visible && start+i < len(rows); i++ {
+		idx := start + i
+		row := rows[idx]
+		cur := "  "
+		if idx == a.settingsIndex {
+			cur = "▶ "
+		}
+		value := row.Value
+		if a.editingKey == row.Key {
+			value = string(a.urlBuffer) + "▌"
+		}
+		line := cur + row.Label + ": " + value
+		y := 2 + i
+		if idx == a.settingsIndex {
+			for xx := 0; xx < a.w; xx++ {
+				a.cellBg(xx, y, ' ', a.theme.bgDark, a.theme.accent, false)
+			}
+			for j, ch := range []rune(line) {
+				if j >= a.w {
+					break
+				}
+				a.cellBg(j, y, ch, a.theme.bgDark, a.theme.accent, false)
+			}
+		} else {
+			a.textMax(0, y, line, a.theme.fg, false, a.w)
+		}
+	}
+	a.setBtnSave = nil
+	a.setBtnCancel = nil
+}
+
 func (a *App) drawMini() {
 	a.screen.Clear()
 	a.drawGradient()
@@ -867,7 +933,7 @@ func (a *App) drawHelp() {
 		"d — remove from playlist      u / D — move queue item up/down",
 		"m — play mode cycle           x — mute      w — waveform smooth/raw",
 		"y — save stream locally       l — refresh current",
-		"t — console log              ? — this help",
+		"s — settings                 t — console log   ? — this help",
 		"mouse: click buttons, drag disc — scrub, click disc — pause",
 		"wheel over disc/waveform — seek, over volume — volume",
 		"right-click disc — mode, right-click queue row — remove",

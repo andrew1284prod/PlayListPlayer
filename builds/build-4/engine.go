@@ -424,6 +424,13 @@ func (e *MpvEngine) SetVolume(v int) map[string]interface{} {
 	return e.Command(2*time.Second, "set_property", "volume", v)
 }
 func (e *MpvEngine) StopPlayback() map[string]interface{} {
+	e.mu.Lock()
+	e.loadAt = time.Time{}
+	e.loadedAt = time.Time{}
+	e.loadErrAt = time.Time{}
+	e.eofAt = time.Time{}
+	e.maxPos = 0
+	e.mu.Unlock()
 	return e.Command(2*time.Second, "stop")
 }
 
@@ -464,7 +471,11 @@ func (e *MpvEngine) RetryReason(now time.Time) string {
 	if !e.loadErrAt.IsZero() && !e.loadAt.IsZero() && !e.loadErrAt.Before(e.loadAt) {
 		return "load error"
 	}
+	// idle after a load attempt with no file loaded usually means failed/stuck load
 	if st.Idle {
+		if !e.loadAt.IsZero() && e.loadedAt.IsZero() && now.Sub(e.loadAt) > 8*time.Second {
+			return "load timeout"
+		}
 		return ""
 	}
 	if !e.loadAt.IsZero() && e.loadedAt.IsZero() && now.Sub(e.loadAt) > 30*time.Second {
