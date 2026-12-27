@@ -15,15 +15,16 @@ under `builds/build-N/` with its own git tag of the same name.
 | [build-1](builds/build-1/README.md) | `build-1` | Legacy version: tmux session + cava + mpv, Tkinter settings window | tmux · cava · mpv · yt-dlp · tkinter |
 | [build-2](builds/build-2/README.md) | `build-2` | Rewritten own TUI player: spinning vinyl record, built-in visualizer, in-TUI settings, mpv IPC engine, 403 retry fix | curses TUI · mpv · yt-dlp · parec/ffmpeg |
 | [build-3](builds/build-3/README.md) | `build-3` | Browse-mode TUI: Braille disk/sphere artwork, synced lyrics, waveform progress, library + queue, fuzzy/YouTube search | curses TUI · mpv · yt-dlp · parec/ffmpeg/ffprobe |
+| [build-4](builds/build-4/README.md) | `build-4` | Go rewrite of build-3: static binary, tcell TUI, same features, no Python runtime | Go · tcell · mpv · yt-dlp · parec/ffmpeg/ffprobe |
 
-## Install (current build = build-3)
+## Install (current build = build-4)
 
 AppImage bootstrap installer (downloads the Python program, registers
 `plp`/`plp-config`/`plp-update` in PATH, works on any distro with
 `python3` + `mpv`):
 
 ```bash
-cd builds/build-3 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build3-x86_64.AppImage
+cd builds/build-4 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build4-x86_64.AppImage
 ```
 
 Or the Python installer (detects your distro from `/etc/os-release` and
@@ -31,7 +32,7 @@ installs dependencies with the native package manager — Arch, Debian/
 Ubuntu, Fedora, Void, openSUSE, Alpine):
 
 ```bash
-git clone https://github.com/andrew1284prod/PlayListPlayer.git && cd PlayListPlayer && python3 builds/build-3/install.py
+git clone https://github.com/andrew1284prod/PlayListPlayer.git && cd PlayListPlayer && python3 builds/build-4/install.py
 ```
 
 ---
@@ -51,15 +52,16 @@ PlaylistPlayer — это легковесный терминальный пле
 | [build-1](builds/build-1/README.md) | `build-1` | Легаси-версия: tmux-сессия + cava + mpv, окно настроек на Tkinter | tmux · cava · mpv · yt-dlp · tkinter |
 | [build-2](builds/build-2/README.md) | `build-2` | Переписанный собственный TUI-плеер: вращающаяся пластинка, встроенный визуалайзер, настройки в TUI, движок mpv по IPC, фикс 403 | curses TUI · mpv · yt-dlp · parec/ffmpeg |
 | [build-3](builds/build-3/README.md) | `build-3` | Browse-TUI: Braille-диск/сфера, синхронные лирики, waveform-прогресс, библиотека + очередь, fuzzy/YouTube-поиск | curses TUI · mpv · yt-dlp · parec/ffmpeg/ffprobe |
+| [build-4](builds/build-4/README.md) | `build-4` | Go-переписывание build-3: статичный бинарь, TUI на tcell, те же функции, без Python | Go · tcell · mpv · yt-dlp · parec/ffmpeg/ffprobe |
 
-## Установка (актуальный билд = build-3)
+## Установка (актуальный билд = build-4)
 
 AppImage-установщик (скачивает питоновскую программу, прописывает
 `plp`/`plp-config`/`plp-update` в PATH, работает на любом дистрибутиве
 с `python3` + `mpv`):
 
 ```bash
-cd builds/build-3 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build3-x86_64.AppImage
+cd builds/build-4 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build4-x86_64.AppImage
 ```
 
 Или python-установщик (определяет дистрибутив по `/etc/os-release` и
@@ -67,7 +69,7 @@ cd builds/build-3 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build3-x86_64.A
 Fedora, Void, openSUSE, Alpine):
 
 ```bash
-git clone https://github.com/andrew1284prod/PlayListPlayer.git && cd PlayListPlayer && python3 builds/build-3/install.py
+git clone https://github.com/andrew1284prod/PlayListPlayer.git && cd PlayListPlayer && python3 builds/build-4/install.py
 ```
 
 ---

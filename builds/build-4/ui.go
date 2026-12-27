@@ -1,0 +1,850 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/gdamore/tcell/v2"
+)
+
+type bbox struct{ X, Y, W, H int }
+
+func (b *bbox) contains(x, y int) bool {
+	return b != nil && x >= b.X && x < b.X+b.W && y >= b.Y && y < b.Y+b.H
+}
+
+type hoverTarget struct {
+	Kind  string
+	Index int
+}
+
+type discDrag struct {
+	Angle float64
+	Total float64
+	Moved bool
+}
+
+type resTheme struct {
+	c           ThemeColors
+	fg          tcell.Color
+	muted       tcell.Color
+	accent      tcell.Color
+	accent2     tcell.Color
+	warn        tcell.Color
+	record      tcell.Color
+	recordLight tcell.Color
+	label       tcell.Color
+	bgDark      tcell.Color
+	grad        []tcell.Color // 24 diagonal steps
+}
+
+type lyricsResult struct {
+	Key   string
+	Lines []LyricLine
+}
+type waveResult struct {
+	Path string
+	Raw  []float64
+}
+type dlResult struct {
+	Kind  string
+	Entry Entry
+	Path  string
+	Ctx   []Entry
+	Idx   int
+}
+
+type App struct {
+	conf          Config
+	lang          string
+	initialURL    string
+	screenName    string // "player" | "settings"
+	screen        tcell.Screen
+	theme         resTheme
+	engine        *MpvEngine
+	engineErr     string
+	viz           *Visualizer
+	angle         float64
+	sphereYaw     float64
+	statusMsg     string
+	statusUntil   time.Time
+	attempts      map[retryKey]int
+	lastTitle     string
+	smoothed      []float64
+	peaks         []float64
+	hover         *hoverTarget
+	dragging      *discDrag
+	waveDragging  bool
+	seekBBox      *bbox
+	btnPrev       *bbox
+	btnPlay       *bbox
+	btnNext       *bbox
+	exitBBox      *bbox
+	recordBBox    *bbox
+	waveformBBox  *bbox
+	progressBBox  *bbox
+	queueBBox     *bbox
+	settingsIndex int
+	draft         *Config
+	editingKey    string
+	urlBuffer     []rune
+	showHelp      bool
+	showLog       bool
+	logScroll     int
+	logs          []string
+	logFile       *os.File
+	// browse/playback state
+	queue           []Entry
+	queueHistory    []Entry
+	mode            string
+	listContext     []Entry
+	contextIndex    int
+	current         *Entry
+	mpdPlaylist     []Entry
+	plAt            time.Time
+	plPos           int
+	plHasPos        bool
+	plRunning       bool
+	queueCursor     int
+	queueScroll     int
+	lyricsLines     []LyricLine
+	lyricsKey       string
+	lyricsTitleSeen string
+	waveformRaw     []float64
+	waveformFor     string
+	waveCacheKey    string
+	waveCache       []int
+	mutePrev        *int
+	initialPlayed   bool
+	eofHandledAt    time.Time
+	lyricsCh        chan lyricsResult
+	waveCh          chan waveResult
+	dlCh            chan dlResult
+	plCh            chan []Entry
+	lastClickIdx    int
+	lastClickAt     time.Time
+	quitRequested   bool
+	w, h            int
+	gradCacheKey    string
+}
+
+type retryKey struct {
+	Pos  int
+	Path string
+}
+
+var playModes = []string{"list", "loop", "shuffle", "stop", "queue"}
+
+func NewApp(conf Config, initialURL string, startSettings bool) *App {
+	a := &App{
+		conf: conf, lang: conf.Lang, initialURL: initialURL,
+		screenName: "player", viz: NewVisualizer(), angle: 0.7, sphereYaw: 0.5,
+		attempts: map[retryKey]int{}, smoothed: make([]float64, nBands), peaks: make([]float64, nBands),
+		mode: "list", lyricsCh: make(chan lyricsResult, 4), waveCh: make(chan waveResult, 4),
+		dlCh: make(chan dlResult, 4), plCh: make(chan []Entry, 4), plPos: -1,
+	}
+	if startSettings {
+		a.screenName = "settings"
+	}
+	a.setupTheme(conf.Theme)
+	// log file (truncated per launch, like reference)
+	logDir := filepath.Join(cacheDir(), "logs")
+	if os.MkdirAll(logDir, 0o755) == nil {
+		if f, err := os.OpenFile(filepath.Join(logDir, "console.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644); err == nil {
+			a.logFile = f
+		}
+	}
+	a.restoreSnapshot()
+	a.log("start " + BuildName + " v" + Version)
+	return a
+}
+
+func (a *App) t(key string) string { return tr(a.lang, key) }
+
+func (a *App) log(msg string) {
+	line := fmt.Sprintf("%s %s", time.Now().Format("15:04:05"), msg)
+	a.logs = append(a.logs, line)
+	if len(a.logs) > 800 {
+		a.logs = a.logs[len(a.logs)-800:]
+	}
+	if a.logFile != nil {
+		_, _ = a.logFile.WriteString(line + "\n")
+	}
+}
+
+func (a *App) setStatus(msg string, secs int) {
+	a.statusMsg = msg
+	a.statusUntil = time.Now().Add(time.Duration(secs) * time.Second)
+}
+
+func (a *App) save() {
+	_ = a.conf.save()
+	a.setStatus(a.t("saved"), 3)
+}
+
+func hexColor(h string) tcell.Color {
+	r, g, b := parseHex(h)
+	return tcell.NewRGBColor(int32(r), int32(g), int32(b))
+}
+
+func (a *App) setupTheme(name string) {
+	c := themeColors(name)
+	rt := resTheme{
+		c: c, fg: hexColor(c.Fg), muted: hexColor(c.Muted), accent: hexColor(c.Accent),
+		accent2: hexColor(c.Accent2), warn: hexColor(c.Warn), record: hexColor(c.Record),
+		recordLight: hexColor(c.RecordLight), label: hexColor(c.Label), bgDark: hexColor(c.Bg),
+	}
+	steps := 24
+	mid := mixHex(c.Bg, c.Accent, 0.18)
+	rt.grad = make([]tcell.Color, steps)
+	for i := 0; i < steps; i++ {
+		t := float64(i) / float64(steps-1)
+		var g string
+		if t < 0.5 {
+			g = mixHex(c.Bg, mid, t*2)
+		} else {
+			g = mixHex(mid, c.Bg2, (t-0.5)*2)
+		}
+		rt.grad[i] = hexColor(g)
+	}
+	a.theme = rt
+}
+
+func (a *App) gradColor(x, y int) tcell.Color {
+	if len(a.theme.grad) == 0 {
+		return a.theme.bgDark
+	}
+	steps := len(a.theme.grad)
+	idx := (x + y) * steps / maxInt(1, a.w+a.h)
+	if idx >= steps {
+		idx = steps - 1
+	}
+	if idx < 0 {
+		idx = 0
+	}
+	return a.theme.grad[idx]
+}
+
+func (a *App) cell(x, y int, ch rune, fg tcell.Color, bold bool) {
+	a.cellBg(x, y, ch, fg, a.gradColor(x, y), bold)
+}
+
+func (a *App) cellBg(x, y int, ch rune, fg, bg tcell.Color, bold bool) {
+	if x < 0 || y < 0 || x >= a.w || y >= a.h {
+		return
+	}
+	style := tcell.StyleDefault.Foreground(fg).Background(bg)
+	if bold {
+		style = style.Bold(true)
+	}
+	a.screen.SetCell(x, y, style, ch)
+}
+
+func runeLen(s string) int { return len([]rune(s)) }
+
+func (a *App) text(x, y int, s string, fg tcell.Color, bold bool) {
+	for _, r := range s {
+		a.cell(x, y, r, fg, bold)
+		x++
+	}
+}
+
+func (a *App) textMax(x, y int, s string, fg tcell.Color, bold bool, maxW int) {
+	if maxW <= 0 {
+		return
+	}
+	r := []rune(s)
+	if len(r) > maxW {
+		if maxW == 1 {
+			r = []rune("…")
+		} else {
+			r = append(r[:maxW-1], '…')
+		}
+	}
+	for i, ch := range r {
+		a.cell(x+i, y, ch, fg, bold)
+	}
+}
+
+func (a *App) textCenter(y int, s string, fg tcell.Color, bold bool, maxW int) {
+	r := []rune(s)
+	if len(r) > maxW {
+		if maxW <= 1 {
+			r = []rune("…")
+		} else {
+			r = append(r[:maxW-1], '…')
+		}
+	}
+	x := (a.w - len(r)) / 2
+	if x < 0 {
+		x = 0
+	}
+	for i, ch := range r {
+		a.cell(x+i, y, ch, fg, bold)
+	}
+}
+
+func (a *App) zoneColor(zone int) tcell.Color {
+	switch zone {
+	case zoneDark:
+		return a.theme.record
+	case zoneLight, zoneSphere:
+		return a.theme.recordLight
+	case zoneLabel:
+		return a.theme.label
+	case zoneSheen:
+		return a.theme.accent2
+	case zoneMarker:
+		return a.theme.warn
+	case zoneHole:
+		return a.theme.muted
+	}
+	return a.theme.fg
+}
+
+type snapshotData struct {
+	Queue        []Entry `json:"queue"`
+	QueueHistory []Entry `json:"queue_history"`
+	Mode         string  `json:"mode"`
+	Volume       int     `json:"volume"`
+	Current      string  `json:"current"`
+}
+
+func (a *App) snapshotPath() string { return filepath.Join(cacheDir(), "snapshot.json") }
+
+func (a *App) restoreSnapshot() {
+	if !a.conf.RestoreSession {
+		return
+	}
+	path := a.snapshotPath()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	_ = os.Remove(path)
+	var s snapshotData
+	if json.Unmarshal(data, &s) != nil {
+		return
+	}
+	for _, e := range s.Queue {
+		if e.Path != "" {
+			a.queue = append(a.queue, e)
+		}
+	}
+	for _, e := range s.QueueHistory {
+		if e.Path != "" {
+			a.queueHistory = append(a.queueHistory, e)
+		}
+	}
+	if contains(playModes, s.Mode) {
+		a.mode = s.Mode
+	}
+}
+
+func (a *App) saveSnapshot() {
+	cur := ""
+	if a.current != nil {
+		cur = a.current.Path
+	}
+	data, err := json.Marshal(snapshotData{Queue: a.queue, QueueHistory: a.queueHistory,
+		Mode: a.mode, Volume: a.conf.Volume, Current: cur})
+	if err != nil {
+		return
+	}
+	if os.MkdirAll(cacheDir(), 0o755) != nil {
+		return
+	}
+	tmp := a.snapshotPath() + ".tmp"
+	if os.WriteFile(tmp, data, 0o644) == nil {
+		_ = os.Rename(tmp, a.snapshotPath())
+	}
+}
+
+// ---------- engine glue ----------
+
+func (a *App) ensureEngine() bool {
+	if a.engine != nil && a.engine.started {
+		return true
+	}
+	if a.engineErr != "" {
+		return false
+	}
+	a.engine = NewEngine(&a.conf)
+	if err := a.engine.Start(""); err != nil {
+		a.engineErr = err.Error()
+		a.log("engine error: " + err.Error())
+		return false
+	}
+	a.viz.Start()
+	a.log("mpv engine started")
+	if !a.initialPlayed {
+		a.initialPlayed = true
+		a.initialPlay()
+	}
+	return true
+}
+
+func (a *App) initialPlay() {
+	url := strings.TrimSpace(a.initialURL)
+	if url == "" {
+		return
+	}
+	kind, val := detectKind(url)
+	switch kind {
+	case "dir":
+		entries := scanMusicDirs([]string{val})
+		if len(entries) > 0 {
+			a.playEntry(entries[0], entries, 0)
+		}
+	case "m3u":
+		entry := makeEntry("ytplaylist", expandUser(val), strings.TrimSuffix(filepath.Base(val), filepath.Ext(val)), "", nil)
+		parsed := parseM3U(expandUser(val))
+		a.playEntry(entry, parsed, 0)
+	default:
+		title := val
+		if kind == "local" {
+			title = strings.TrimSuffix(filepath.Base(val), filepath.Ext(val))
+		}
+		e := makeEntry(kind, val, title, "", nil)
+		a.playEntry(e, []Entry{e}, 0)
+	}
+}
+
+func (a *App) playEntry(entry Entry, context []Entry, idx int) bool {
+	if !a.ensureEngine() {
+		return false
+	}
+	e := entry
+	a.current = &e
+	if context != nil {
+		a.listContext = append([]Entry{}, context...)
+		a.contextIndex = idx
+	}
+	a.lyricsLines = nil
+	a.lyricsKey = ""
+	a.waveformRaw = nil
+	a.waveformFor = ""
+	a.eofHandledAt = time.Time{}
+	if e.Kind == "ytvideo" && a.conf.CacheStreams {
+		if cached := a.cachedStreamPath(e); cached != "" {
+			local := e
+			local.Kind = "local"
+			local.Path = cached
+			local.URL = cached
+			a.current = &local
+			a.loadEntryNow(local)
+			return true
+		}
+		a.setStatus(a.t("downloading")+" "+e.Title, 6)
+		a.log("caching stream: " + e.Title)
+		go func(ent Entry, ctx []Entry, cidx int) {
+			dest := filepath.Join(cacheDir(), "music")
+			_ = os.MkdirAll(dest, 0o755)
+			vid := entryVideoID(ent)
+			if vid == "" {
+				vid = shaStr(ent.URL)[:12]
+			}
+			path := downloadEntry(ent, dest, filepath.Join(dest, vid+".%(ext)s"))
+			a.dlCh <- dlResult{Kind: "cache", Entry: ent, Path: path, Ctx: ctx, Idx: cidx}
+		}(e, context, idx)
+		return true
+	}
+	a.loadEntryNow(e)
+	return true
+}
+
+func entryVideoID(e Entry) string {
+	if e.ID != "" {
+		return e.ID
+	}
+	if i := strings.Index(e.URL, "watch?v="); i >= 0 {
+		rest := e.URL[i+8:]
+		end := len(rest)
+		for j, r := range rest {
+			if r == '&' || r == '?' || r == '#' {
+				end = j
+				break
+			}
+		}
+		return rest[:end]
+	}
+	return ""
+}
+
+func (a *App) cachedStreamPath(e Entry) string {
+	dir := filepath.Join(cacheDir(), "music")
+	vid := entryVideoID(e)
+	if vid == "" {
+		return ""
+	}
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	for _, ent := range ents {
+		if strings.HasPrefix(ent.Name(), vid+".") {
+			return filepath.Join(dir, ent.Name())
+		}
+	}
+	return ""
+}
+
+func (a *App) loadEntryNow(entry Entry) {
+	e := a.engine
+	e.Load(entry.URL)
+	if entry.URL == "" {
+		e.Load(entry.Path)
+	}
+	if entry.Kind == "ytplaylist" {
+		shuf := "no"
+		if a.conf.Shuffle {
+			shuf = "yes"
+		}
+		e.Command(2*time.Second, "set_property", "shuffle", shuf)
+		loop := "no"
+		if a.conf.Loop {
+			loop = "inf"
+		}
+		e.Command(2*time.Second, "set_property", "loop-playlist", loop)
+	} else {
+		e.Command(2*time.Second, "set_property", "loop-playlist", "no")
+	}
+	a.log(fmt.Sprintf("play: %s [%s]", entry.Title, entry.Kind))
+	if entry.Kind == "local" {
+		if entry.Duration == nil && a.current != nil {
+			probeEntry(a.current)
+			entry = *a.current
+		}
+		a.startWaveform(entry)
+	}
+	if entry.Kind != "ytplaylist" {
+		a.startLyrics(entry, false)
+	}
+	a.saveSnapshot()
+}
+
+func (a *App) startWaveform(entry Entry) {
+	if entry.Kind != "local" || a.waveformFor == entry.Path {
+		return
+	}
+	a.waveformFor = entry.Path
+	go func(p string) {
+		raw := computeWaveformRaw(p)
+		a.waveCh <- waveResult{Path: p, Raw: raw}
+	}(entry.Path)
+}
+
+func (a *App) startLyrics(entry Entry, force bool) {
+	if !a.conf.LyricsEnabled {
+		return
+	}
+	key := lyricsKeyFor(entry)
+	if !force && key == a.lyricsKey {
+		return
+	}
+	a.lyricsKey = key
+	a.lyricsLines = nil
+	go func(e Entry, k string) {
+		lines := lyricsForEntry(e)
+		a.lyricsCh <- lyricsResult{Key: k, Lines: lines}
+	}(entry, key)
+}
+
+func (a *App) processJobs() {
+	for {
+		select {
+		case pl := <-a.plCh:
+			a.plRunning = false
+			if len(pl) > 0 {
+				a.mpdPlaylist = pl
+			}
+		case lr := <-a.lyricsCh:
+			if lr.Key == a.lyricsKey {
+				a.lyricsLines = lr.Lines
+				if len(lr.Lines) > 0 {
+					a.log(fmt.Sprintf("lyrics: %d lines", len(lr.Lines)))
+				}
+			}
+		case wr := <-a.waveCh:
+			if a.current != nil && wr.Path == a.current.Path {
+				a.waveformRaw = wr.Raw
+			}
+		case dl := <-a.dlCh:
+			if dl.Kind == "cache" {
+				if dl.Path != "" {
+					local := dl.Entry
+					local.Kind = "local"
+					local.Path = dl.Path
+					local.URL = dl.Path
+					a.playEntry(local, dl.Ctx, dl.Idx)
+				} else {
+					a.current = &dl.Entry
+					a.loadEntryNow(dl.Entry)
+				}
+			} else if dl.Kind == "save" {
+				if dl.Path != "" {
+					a.setStatus(a.t("saved_to")+" "+dl.Path, 6)
+					a.log("saved stream: " + dl.Path)
+				} else {
+					a.setStatus("yt-dlp download failed", 5)
+					a.log("stream save failed")
+				}
+			}
+		default:
+			return
+		}
+	}
+}
+
+func (a *App) refreshPlaylist(force bool) {
+	if a.engine == nil || !a.engine.started {
+		return
+	}
+	st := a.engine.Snapshot()
+	now := time.Now()
+	if st.HasPos && st.PlaylistPos != a.plPos {
+		a.plPos = st.PlaylistPos
+		a.queueCursor = st.PlaylistPos
+	}
+	if !force && now.Sub(a.plAt) < 3*time.Second {
+		return
+	}
+	if a.plRunning {
+		return
+	}
+	a.plAt = now
+	a.plRunning = true
+	go func() {
+		raw := a.engine.GetPlaylist()
+		out := make([]Entry, 0, len(raw))
+		for _, e := range raw {
+			out = append(out, Entry{Kind: "mpd", Path: e.Filename, URL: e.Filename,
+				Title: e.Title, ID: e.ID})
+		}
+		a.plCh <- out
+	}()
+}
+
+func (a *App) displayQueue() []Entry {
+	if len(a.mpdPlaylist) > 0 {
+		return a.mpdPlaylist
+	}
+	if len(a.queue) > 0 {
+		return a.queue
+	}
+	if a.current != nil {
+		return []Entry{*a.current}
+	}
+	return nil
+}
+
+func (a *App) isMpdManaged() bool {
+	if a.current == nil {
+		return false
+	}
+	return a.current.Kind == "ytplaylist" && a.engine != nil && a.engine.Snapshot().PlaylistCount > 1
+}
+
+func (a *App) advance(manual bool) {
+	if !a.ensureEngine() {
+		return
+	}
+	if a.mode == "stop" && !manual {
+		a.setStatus(a.t("state_pause"), 3)
+		a.engine.StopPlayback()
+		return
+	}
+	if len(a.queue) > 0 {
+		nxt := a.queue[0]
+		a.queue = a.queue[1:]
+		a.queueHistory = append(a.queueHistory, nxt)
+		a.playEntry(nxt, nil, 0)
+		a.saveSnapshot()
+		return
+	}
+	if a.isMpdManaged() {
+		a.engine.Next()
+		return
+	}
+	if len(a.listContext) > 0 {
+		n := len(a.listContext)
+		idx := a.contextIndex
+		var nidx int
+		switch a.mode {
+		case "loop":
+			nidx = (idx + 1) % n
+		case "shuffle":
+			choices := []int{}
+			for i := 0; i < n; i++ {
+				if i != idx {
+					choices = append(choices, i)
+				}
+			}
+			if len(choices) == 0 {
+				choices = []int{idx}
+			}
+			nidx = choices[int(time.Now().UnixNano())%len(choices)]
+		case "queue":
+			if len(a.queueHistory) > 0 {
+				a.queue = append([]Entry{}, a.queueHistory...)
+				a.queueHistory = nil
+				nxt := a.queue[0]
+				a.queue = a.queue[1:]
+				a.queueHistory = append(a.queueHistory, nxt)
+				a.playEntry(nxt, nil, 0)
+				a.saveSnapshot()
+			}
+			return
+		default:
+			if idx+1 >= n {
+				a.setStatus("end of list", 4)
+				a.engine.StopPlayback()
+				return
+			}
+			nidx = idx + 1
+		}
+		a.playEntry(a.listContext[nidx], a.listContext, nidx)
+		return
+	}
+	a.engine.Next()
+}
+
+func (a *App) doNext() {
+	if !a.ensureEngine() {
+		return
+	}
+	if len(a.queue) > 0 {
+		a.advance(true)
+		return
+	}
+	if a.isMpdManaged() || len(a.listContext) == 0 {
+		a.engine.Next()
+		return
+	}
+	idx := a.contextIndex + 1
+	if idx > len(a.listContext)-1 {
+		idx = len(a.listContext) - 1
+	}
+	a.playEntry(a.listContext[idx], a.listContext, idx)
+}
+
+func (a *App) doPrev() {
+	if !a.ensureEngine() {
+		return
+	}
+	if a.isMpdManaged() || len(a.listContext) == 0 {
+		a.engine.Prev()
+		return
+	}
+	idx := a.contextIndex - 1
+	if idx < 0 {
+		idx = 0
+	}
+	a.playEntry(a.listContext[idx], a.listContext, idx)
+}
+
+func (a *App) checkWatchdog() {
+	if a.engine == nil || !a.engine.started {
+		return
+	}
+	reason := a.engine.RetryReason(time.Now())
+	if reason == "" {
+		return
+	}
+	st := a.engine.Snapshot()
+	curPath := ""
+	if a.current != nil {
+		curPath = a.current.Path
+	}
+	key := retryKey{Pos: st.PlaylistPos, Path: st.Path}
+	if curPath != "" {
+		key.Path = curPath
+	}
+	n := a.attempts[key]
+	title := curPath
+	if a.current != nil {
+		title = a.current.Title
+	}
+	if n >= 2 {
+		a.log(fmt.Sprintf("retry gave up (%s): %s", reason, title))
+		a.setStatus(reason+": skip", 4)
+		delete(a.attempts, key)
+		if a.isMpdManaged() {
+			a.engine.Next()
+		} else {
+			a.advance(false)
+		}
+		return
+	}
+	a.attempts[key] = n + 1
+	a.setStatus(fmt.Sprintf("%s (%d/2): %s", a.t("retrying"), n+1, reason), 5)
+	a.log(fmt.Sprintf("retry %d/2 (%s): %s", n+1, reason, title))
+	a.engine.ReloadCurrent()
+}
+
+func (a *App) checkEof() {
+	if a.engine == nil || !a.engine.started {
+		return
+	}
+	loadAt, eofAt, maxPos := a.engine.LoadTimes()
+	if eofAt.IsZero() || eofAt.Before(loadAt) || eofAt.Equal(a.eofHandledAt) {
+		return
+	}
+	if a.engine.RetryReason(time.Now()) != "" {
+		return
+	}
+	if a.isMpdManaged() {
+		return
+	}
+	st := a.engine.Snapshot()
+	if maxPos < 1.0 && st.Duration > 0 {
+		return
+	}
+	a.eofHandledAt = eofAt
+	a.advance(false)
+}
+
+func (a *App) notifyTitle(title string) {
+	if !a.conf.AllowNotifications || title == "" || title == a.lastTitle {
+		return
+	}
+	a.lastTitle = title
+	if _, err := exec.LookPath("notify-send"); err == nil {
+		cmd := exec.Command("notify-send", "-i", "audio-speakers", "Playlist Player",
+			"Playing: "+title)
+		_ = cmd.Start()
+	}
+}
+
+func (a *App) saveStream() {
+	entry := a.current
+	if entry == nil {
+		return
+	}
+	if entry.Kind == "local" || entry.Kind == "mpd" && !strings.HasPrefix(entry.Path, "http") {
+		a.setStatus(a.t("already_local"), 3)
+		return
+	}
+	target := *entry
+	if entry.Kind == "ytplaylist" && a.engine != nil {
+		st := a.engine.Snapshot()
+		if st.Path != "" {
+			target = makeEntry("ytvideo", st.Path, st.Title, "", nil)
+		} else {
+			a.setStatus(a.t("already_local"), 3)
+			return
+		}
+	}
+	dest := expandUser(a.conf.LocalMusicDirs[0])
+	a.setStatus(a.t("downloading")+" "+target.Title, 8)
+	go func() {
+		_ = os.MkdirAll(dest, 0o755)
+		path := downloadEntry(target, dest, "")
+		a.dlCh <- dlResult{Kind: "save", Entry: target, Path: path}
+	}()
+}

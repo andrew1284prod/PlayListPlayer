@@ -1,0 +1,881 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/gdamore/tcell/v2"
+)
+
+type setRow struct {
+	Key, Label, Kind, Value string
+}
+
+func (a *App) settingsRowsFor(conf *Config) []setRow {
+	onoff := func(b bool) string {
+		if b {
+			return a.t("on")
+		}
+		return a.t("off")
+	}
+	quality := conf.YtdlFormat
+	for name, val := range qualityMap {
+		if val == conf.YtdlFormat {
+			quality = name
+		}
+	}
+	return []setRow{
+		{"url", a.t("url"), "text", clipStr(conf.PlaylistURL, 60)},
+		{"quality", a.t("quality"), "cycle", quality},
+		{"volume", a.t("volume"), "slider", fmt.Sprintf("%d%%", conf.Volume)},
+		{"shuffle", a.t("shuffle"), "toggle", onoff(conf.Shuffle)},
+		{"loop", a.t("loop"), "toggle", onoff(conf.Loop)},
+		{"prefetch", a.t("prefetch"), "toggle", onoff(conf.Prefetch)},
+		{"gapless", a.t("gapless"), "toggle", onoff(conf.Gapless)},
+		{"loudnorm", a.t("loudnorm"), "toggle", onoff(conf.Loudnorm)},
+		{"allow_notifications", a.t("notifications"), "toggle", onoff(conf.AllowNotifications)},
+		{"cache_streams", a.t("cache_streams"), "toggle", onoff(conf.CacheStreams)},
+		{"lyrics_enabled", a.t("lyrics_on"), "toggle", onoff(conf.LyricsEnabled)},
+		{"waveform_smooth", a.t("wave_smooth"), "toggle", onoff(conf.WaveformSmooth)},
+		{"restore_session", a.t("restore_session"), "toggle", onoff(conf.RestoreSession)},
+		{"theme", a.t("theme"), "cycle", conf.Theme},
+		{"artwork", a.t("artwork"), "cycle", conf.Artwork},
+		{"spin_speed", a.t("spin"), "slider", fmt.Sprintf("%.2fx", conf.SpinSpeed)},
+		{"language", a.t("language"), "cycle", langName(a.lang)},
+		{"reset", a.t("reset"), "action", "⟲"},
+		{"back", a.t("back"), "action", "↵"},
+	}
+}
+
+var qualityMap = map[string]string{"Best": "bestaudio", "Balanced": "bestaudio[abr<=192]", "Potato": "worstaudio"}
+var qualityFormats = []string{"bestaudio", "bestaudio[abr<=192]", "worstaudio"}
+
+func langName(l string) string {
+	if l == "ru" {
+		return "Русский"
+	}
+	return "English"
+}
+
+func clipStr(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	if n <= 1 {
+		return "…"
+	}
+	return string(r[:n-1]) + "…"
+}
+
+func (a *App) applyRuntimeConf() {
+	if a.engine == nil || !a.engine.started {
+		return
+	}
+	a.engine.Command(2*time.Second, "set_property", "volume", a.conf.Volume)
+	shuf := "no"
+	if a.conf.Shuffle {
+		shuf = "yes"
+	}
+	a.engine.Command(2*time.Second, "set_property", "shuffle", shuf)
+	if a.current != nil && a.current.Kind == "ytplaylist" {
+		loop := "no"
+		if a.conf.Loop {
+			loop = "inf"
+		}
+		a.engine.Command(2*time.Second, "set_property", "loop-playlist", loop)
+	}
+}
+
+func (a *App) cycleValue(key string, delta int, conf *Config) {
+	switch key {
+	case "quality":
+		cur := 0
+		for i, f := range qualityFormats {
+			if f == conf.YtdlFormat {
+				cur = i
+			}
+		}
+		conf.YtdlFormat = qualityFormats[(cur+delta+len(qualityFormats))%len(qualityFormats)]
+	case "theme":
+		names := append([]string{}, themeNames...)
+		if _, _, ok := loadCustomColors(); ok {
+			names = append(names, "legacy")
+		}
+		cur := 0
+		for i, n := range names {
+			if n == conf.Theme {
+				cur = i
+			}
+		}
+		conf.Theme = names[(cur+delta+len(names))%len(names)]
+		a.setupTheme(conf.Theme)
+	case "artwork":
+		cur := 0
+		for i, n := range artworks {
+			if n == conf.Artwork {
+				cur = i
+			}
+		}
+		conf.Artwork = artworks[(cur+delta+len(artworks))%len(artworks)]
+	case "language":
+		langs := []string{"ru", "en"}
+		cur := 0
+		for i, l := range langs {
+			if l == a.lang {
+				cur = i
+			}
+		}
+		conf.Lang = langs[(cur+delta+2)%2]
+		a.lang = conf.Lang
+	}
+}
+
+func (a *App) changeSetting(key string, delta int, conf *Config) {
+	switch key {
+	case "shuffle":
+		conf.Shuffle = !conf.Shuffle
+	case "loop":
+		conf.Loop = !conf.Loop
+	case "prefetch":
+		conf.Prefetch = !conf.Prefetch
+	case "gapless":
+		conf.Gapless = !conf.Gapless
+	case "loudnorm":
+		conf.Loudnorm = !conf.Loudnorm
+	case "allow_notifications":
+		conf.AllowNotifications = !conf.AllowNotifications
+	case "cache_streams":
+		conf.CacheStreams = !conf.CacheStreams
+	case "lyrics_enabled":
+		conf.LyricsEnabled = !conf.LyricsEnabled
+	case "waveform_smooth":
+		conf.WaveformSmooth = !conf.WaveformSmooth
+	case "restore_session":
+		conf.RestoreSession = !conf.RestoreSession
+	case "volume":
+		conf.Volume += delta * 5
+		if conf.Volume < 0 {
+			conf.Volume = 0
+		}
+		if conf.Volume > 130 {
+			conf.Volume = 130
+		}
+	case "spin_speed":
+		conf.SpinSpeed = math.Round((conf.SpinSpeed+float64(delta)*0.25)*100) / 100
+		if conf.SpinSpeed < 0 {
+			conf.SpinSpeed = 0
+		}
+		if conf.SpinSpeed > 3 {
+			conf.SpinSpeed = 3
+		}
+	default:
+		a.cycleValue(key, delta, conf)
+	}
+}
+
+func (a *App) openSettings() {
+	draft := a.conf
+	// deep copy via json round-trip
+	if data, err := json.Marshal(a.conf); err == nil {
+		var cp Config
+		if json.Unmarshal(data, &cp) == nil {
+			cp.extra = a.conf.extra
+			draft = cp
+		}
+	}
+	a.draft = &draft
+	a.settingsIndex = 0
+	a.editingKey = ""
+	a.screenName = "settings"
+}
+
+func (a *App) saveAndExitSettings() {
+	oldURL := a.conf.PlaylistURL
+	if a.draft != nil {
+		a.conf = *a.draft
+	}
+	a.lang = a.conf.Lang
+	_ = a.conf.save()
+	a.setupTheme(a.conf.Theme)
+	a.applyRuntimeConf()
+	a.draft = nil
+	a.editingKey = ""
+	a.screenName = "player"
+	a.setStatus(a.t("saved"), 3)
+	a.log("settings saved")
+	if oldURL != a.conf.PlaylistURL && a.conf.PlaylistURL != "" {
+		a.initialURL = a.conf.PlaylistURL
+		a.ensureEngine()
+		if a.engine != nil && a.engine.started {
+			a.initialPlayed = false
+			a.initialPlay()
+		}
+	}
+}
+
+func (a *App) cancelSettings() {
+	a.draft = nil
+	a.editingKey = ""
+	a.lang = a.conf.Lang
+	a.setupTheme(a.conf.Theme)
+	a.screenName = "player"
+}
+
+func (a *App) handleSettingsKey(ev *tcell.EventKey) {
+	conf := a.conf
+	if a.draft != nil {
+		conf = *a.draft
+	}
+	rows := a.settingsRowsFor(&conf)
+	if a.editingKey != "" {
+		switch {
+		case ev.Key() == tcell.KeyEscape:
+			a.editingKey = ""
+		case ev.Key() == tcell.KeyEnter:
+			if a.editingKey == "url" {
+				conf.PlaylistURL = normalizeURL(string(a.urlBuffer))
+				if a.draft != nil {
+					a.draft.PlaylistURL = conf.PlaylistURL
+				}
+			}
+			a.editingKey = ""
+		case ev.Key() == tcell.KeyBackspace || ev.Key() == tcell.KeyBackspace2:
+			if len(a.urlBuffer) > 0 {
+				a.urlBuffer = a.urlBuffer[:len(a.urlBuffer)-1]
+			}
+		default:
+			r := ev.Rune()
+			if r >= 32 && r != 127 {
+				a.urlBuffer = append(a.urlBuffer, r)
+			}
+		}
+		return
+	}
+	if a.settingsIndex >= len(rows) {
+		a.settingsIndex = len(rows) - 1
+	}
+	curKey := "back"
+	if len(rows) > 0 {
+		curKey = rows[a.settingsIndex].Key
+	}
+	r := ev.Rune()
+	switch {
+	case r == 's' || r == 'S':
+		a.saveAndExitSettings()
+	case ev.Key() == tcell.KeyEscape || r == 'q' || r == 'Q':
+		a.cancelSettings()
+	case ev.Key() == tcell.KeyUp:
+		a.settingsIndex = (a.settingsIndex - 1 + len(rows)) % len(rows)
+	case ev.Key() == tcell.KeyDown:
+		a.settingsIndex = (a.settingsIndex + 1) % len(rows)
+	case ev.Key() == tcell.KeyLeft || ev.Key() == tcell.KeyRight:
+		delta := 1
+		if ev.Key() == tcell.KeyLeft {
+			delta = -1
+		}
+		if curKey != "url" && curKey != "reset" && curKey != "back" && a.draft != nil {
+			a.changeSetting(curKey, delta, a.draft)
+		}
+	case ev.Key() == tcell.KeyEnter || r == ' ':
+		switch curKey {
+		case "url":
+			a.editingKey = "url"
+			a.urlBuffer = []rune(conf.PlaylistURL)
+		case "back":
+			a.saveAndExitSettings()
+		case "reset":
+			keepURL := conf.PlaylistURL
+			keepLang := conf.Lang
+			d := defaultConfig()
+			d.PlaylistURL = keepURL
+			d.Lang = keepLang
+			d.extra = a.conf.extra
+			a.draft = &d
+			a.lang = keepLang
+			a.setupTheme(d.Theme)
+		case "volume", "spin_speed":
+			// sliders change with arrows only
+		default:
+			if a.draft != nil {
+				a.changeSetting(curKey, 1, a.draft)
+			}
+		}
+	}
+}
+
+func (a *App) handlePlayerKey(ev *tcell.EventKey) bool {
+	key := ev.Key()
+	r := ev.Rune()
+	dq := a.displayQueue()
+	if r == 'q' || r == 'Q' {
+		return true
+	}
+	switch key {
+	case tcell.KeyUp:
+		if a.queueCursor > 0 {
+			a.queueCursor--
+		}
+		return false
+	case tcell.KeyDown:
+		if a.queueCursor < len(dq)-1 {
+			a.queueCursor++
+		}
+		return false
+	case tcell.KeyEnter:
+		a.playQueueCursor()
+		return false
+	case tcell.KeyRight:
+		if a.ensureEngine() {
+			a.engine.Seek(5)
+		}
+		return false
+	case tcell.KeyLeft:
+		if a.ensureEngine() {
+			a.engine.Seek(-5)
+		}
+		return false
+	case tcell.KeyEscape:
+		if a.engine != nil {
+			if st := a.engine.Snapshot(); st.HasPos {
+				a.queueCursor = st.PlaylistPos
+			}
+		}
+		return false
+	case tcell.KeyTab, tcell.KeyBacktab:
+		return false
+	}
+	switch r {
+	case 'p', 'P', ' ':
+		if a.ensureEngine() {
+			a.engine.TogglePause()
+		}
+	case 'n', 'N':
+		a.doNext()
+	case 'b':
+		a.doPrev()
+	case '1', '+', '=':
+		a.bumpVolume(5)
+	case '2', '-':
+		a.bumpVolume(-5)
+	case 'x', 'X':
+		if a.ensureEngine() {
+			st := a.engine.Snapshot()
+			if st.Volume > 0 {
+				v := int(st.Volume + 0.5)
+				a.mutePrev = &v
+				a.engine.SetVolume(0)
+			} else {
+				v := a.conf.Volume
+				if a.mutePrev != nil {
+					v = *a.mutePrev
+				}
+				a.engine.SetVolume(v)
+			}
+		}
+	case 'm', 'M':
+		idx := 0
+		for i, m := range playModes {
+			if m == a.mode {
+				idx = i
+			}
+		}
+		a.mode = playModes[(idx+1)%len(playModes)]
+		a.setStatus(fmt.Sprintf("%s: %s", a.t("mode_word"), a.mode), 3)
+		a.log("play mode: " + a.mode)
+		if a.engine != nil && a.engine.started {
+			shuf := "no"
+			if a.mode == "shuffle" {
+				shuf = "yes"
+			}
+			a.engine.Command(2*time.Second, "set_property", "shuffle", shuf)
+			if a.current != nil && a.current.Kind == "ytplaylist" {
+				loop := "no"
+				if a.mode == "loop" {
+					loop = "inf"
+				}
+				a.engine.Command(2*time.Second, "set_property", "loop-playlist", loop)
+			}
+		}
+		a.saveSnapshot()
+	case 'a':
+		a.setStatus(a.t("queue")+" · mpv", 3)
+	case 'd':
+		if len(a.mpdPlaylist) > 0 && a.engine != nil && a.engine.started &&
+			a.queueCursor >= 0 && a.queueCursor < len(a.mpdPlaylist) {
+			a.engine.Command(3*time.Second, "playlist-remove", a.queueCursor)
+			a.setStatus("- queue", 3)
+			a.refreshPlaylist(true)
+		}
+	case 'u':
+		if len(a.mpdPlaylist) > 0 && a.queueCursor > 0 && a.engine != nil && a.engine.started {
+			i := a.queueCursor
+			a.engine.Command(3*time.Second, "playlist-move", i, i-1)
+			a.queueCursor--
+			a.refreshPlaylist(true)
+		}
+	case 'D':
+		if len(a.mpdPlaylist) > 0 && a.queueCursor < len(a.mpdPlaylist)-1 &&
+			a.engine != nil && a.engine.started {
+			i := a.queueCursor
+			a.engine.Command(3*time.Second, "playlist-move", i, i+1)
+			a.queueCursor++
+			a.refreshPlaylist(true)
+		}
+	case 'w', 'W':
+		a.conf.WaveformSmooth = !a.conf.WaveformSmooth
+		_ = a.conf.save()
+		style := "raw"
+		if a.conf.WaveformSmooth {
+			style = "smooth"
+		}
+		a.setStatus("waveform: "+style, 3)
+	case 'y', 'Y':
+		a.saveStream()
+	case 'l', 'L':
+		if a.current != nil {
+			key := lyricsKeyFor(*a.current)
+			_ = os.Remove(filepath.Join(cacheDir(), "lrc", shaStr(key)+".lrc"))
+			a.lyricsKey = ""
+			a.startLyrics(*a.current, true)
+			a.setStatus(a.t("lyrics_retry"), 3)
+		}
+	case 's', 'S':
+		a.ensureEngine()
+		a.openSettings()
+	case 't':
+		a.showLog = true
+		a.logScroll = 0
+	case '?', 'h':
+		a.showHelp = true
+	case 'k', 'K':
+		a.setStatus("redraw", 1)
+	case 'r', 'R':
+		if a.ensureEngine() {
+			a.attempts = map[retryKey]int{}
+			a.setStatus(a.t("retrying"), 3)
+			a.engine.ReloadCurrent()
+		}
+	case ',':
+		a.angle -= mathPi / 12
+	case '.':
+		a.angle += mathPi / 12
+	}
+	return false
+}
+
+const mathPi = 3.141592653589793
+
+func (a *App) bumpVolume(delta int) {
+	a.conf.Volume += delta
+	if a.conf.Volume < 0 {
+		a.conf.Volume = 0
+	}
+	if a.conf.Volume > 130 {
+		a.conf.Volume = 130
+	}
+	_ = a.conf.save()
+	if a.engine != nil && a.engine.started {
+		a.engine.SetVolume(a.conf.Volume)
+	}
+}
+
+func (a *App) playQueueCursor() {
+	if len(a.mpdPlaylist) > 0 && a.engine != nil && a.engine.started &&
+		a.queueCursor >= 0 && a.queueCursor < len(a.mpdPlaylist) {
+		a.engine.Command(5*time.Second, "playlist-play-index", a.queueCursor)
+		a.refreshPlaylist(true)
+		return
+	}
+	if a.queueCursor >= 0 && a.queueCursor < len(a.queue) {
+		entry := a.queue[a.queueCursor]
+		a.queue = append(a.queue[:a.queueCursor], a.queue[a.queueCursor+1:]...)
+		a.queueHistory = append(a.queueHistory, entry)
+		a.playEntry(entry, nil, 0)
+		a.saveSnapshot()
+	}
+}
+
+func (a *App) handleMouse(ev *tcell.EventMouse) {
+	x, y := ev.Position()
+	btns := ev.Buttons()
+	if btns&(tcell.Button1|tcell.Button2|tcell.Button3) != 0 || btns&tcell.WheelUp != 0 || btns&tcell.WheelDown != 0 {
+		// press/wheel events only logged (motion would spam)
+		if btns&tcell.Button1 != 0 || btns&(tcell.WheelUp|tcell.WheelDown) != 0 {
+			// fallthrough to handling below; log after hover compute
+		}
+	}
+	// hover update on every mouse event
+	a.hover = nil
+	for _, ht := range []struct {
+		kind string
+		box  *bbox
+	}{
+		{"exit", a.exitBBox}, {"prev", a.btnPrev}, {"play", a.btnPlay}, {"next", a.btnNext},
+		{"disc", a.recordBBox}, {"wave", a.waveformBBox}, {"progress", a.progressBBox},
+	} {
+		if ht.box != nil && ht.box.contains(x, y) {
+			a.hover = &hoverTarget{Kind: ht.kind, Index: -1}
+			break
+		}
+	}
+	if a.hover == nil && a.queueBBox != nil && a.queueBBox.contains(x, y) {
+		idx := a.queueScroll + (y - a.queueBBox.Y - 1)
+		if idx >= 0 && idx < len(a.displayQueue()) {
+			a.hover = &hoverTarget{Kind: "queue", Index: idx}
+		}
+	}
+	released := btns == 0 && (a.dragging != nil || a.waveDragging)
+	pressed1 := btns&tcell.Button1 != 0
+	if btns&(tcell.Button1) != 0 || btns&(tcell.WheelUp|tcell.WheelDown) != 0 {
+		a.log(fmt.Sprintf("mouse x=%d y=%d btns=%d hover=%v", x, y, btns, a.hover != nil))
+	}
+	// active waveform/progress drag
+	if a.waveDragging {
+		if released {
+			a.waveDragging = false
+			a.seekBBox = nil
+			return
+		}
+		bbox := a.seekBBox
+		if bbox == nil {
+			bbox = a.waveformBBox
+		}
+		if bbox != nil && a.engine != nil && a.engine.started && a.engine.Snapshot().Duration > 0 {
+			frac := float64(x-bbox.X) / float64(maxInt(1, bbox.W))
+			if frac < 0 {
+				frac = 0
+			}
+			if frac > 1 {
+				frac = 1
+			}
+			a.engine.SeekAbs(frac * a.engine.Snapshot().Duration)
+		}
+		return
+	}
+	// active disc drag
+	if a.dragging != nil && a.recordBBox != nil {
+		rb := a.recordBBox
+		if released {
+			total, moved := a.dragging.Total, a.dragging.Moved
+			a.dragging = nil
+			insideNow := rb.contains(x, y)
+			if moved && a.conf.Artwork != "sphere" && a.engine != nil && a.engine.started &&
+				a.engine.Snapshot().Duration > 0 {
+				a.engine.Seek(total / (2 * mathPi) * a.engine.Snapshot().Duration)
+			} else if !moved && insideNow && a.ensureEngine() {
+				a.engine.TogglePause()
+			}
+			return
+		}
+		ang := pointerAngle(float64(x), float64(y),
+			float64(rb.X)+float64(rb.W)/2.0, float64(rb.Y)+float64(rb.H)/2.0,
+			float64(rb.W)/2.0, float64(rb.H)/2.0)
+		d := angleDelta(a.dragging.Angle, ang)
+		a.dragging.Angle = ang
+		a.dragging.Total += d
+		a.dragging.Moved = true
+		if a.conf.Artwork == "sphere" {
+			a.sphereYaw += d * 2.0
+		} else {
+			a.angle += d
+		}
+		return
+	}
+	// wheel
+	if btns&(tcell.WheelUp|tcell.WheelDown) != 0 {
+		delta := 1
+		if btns&tcell.WheelUp != 0 {
+			delta = -1
+		}
+		hit := func(b *bbox) bool { return b != nil && b.contains(x, y) }
+		if hit(a.recordBBox) || hit(a.waveformBBox) || hit(a.progressBBox) {
+			if a.ensureEngine() {
+				a.engine.Seek(float64(delta * 10))
+			}
+			return
+		}
+		if a.btnNext != nil && y == a.btnNext.Y+1 && x >= a.btnNext.X+a.btnNext.W {
+			a.bumpVolume(-delta * 5)
+			return
+		}
+		if hit(a.queueBBox) {
+			n := len(a.displayQueue())
+			a.queueCursor += delta
+			if a.queueCursor < 0 {
+				a.queueCursor = 0
+			}
+			if a.queueCursor > n-1 {
+				a.queueCursor = maxInt(0, n-1)
+			}
+			return
+		}
+		return
+	}
+	// right click (Button2 in tcell = secondary/right)
+	if btns&tcell.Button2 != 0 {
+		if a.recordBBox != nil && a.recordBBox.contains(x, y) {
+			a.handlePlayerKey(tcell.NewEventKey(tcell.KeyRune, 'm', tcell.ModNone))
+			return
+		}
+		if a.queueBBox != nil && a.queueBBox.contains(x, y) {
+			idx := a.queueScroll + (y - a.queueBBox.Y - 1)
+			if len(a.mpdPlaylist) > 0 && idx >= 0 && idx < len(a.mpdPlaylist) &&
+				a.engine != nil && a.engine.started {
+				a.queueCursor = idx
+				a.engine.Command(3*time.Second, "playlist-remove", idx)
+				a.refreshPlaylist(true)
+			}
+			return
+		}
+		return
+	}
+	// middle click disc (Button3 in tcell = middle)
+	if btns&tcell.Button3 != 0 {
+		if a.recordBBox != nil && a.recordBBox.contains(x, y) && a.ensureEngine() {
+			a.engine.TogglePause()
+		}
+		return
+	}
+	if !pressed1 {
+		return
+	}
+	// left press: buttons first
+	if a.exitBBox != nil && a.exitBBox.contains(x, y) {
+		a.quitRequested = true
+		return
+	}
+	if a.btnPrev != nil && a.btnPrev.contains(x, y) {
+		a.doPrev()
+		return
+	}
+	if a.btnPlay != nil && a.btnPlay.contains(x, y) {
+		if a.ensureEngine() {
+			a.engine.TogglePause()
+		}
+		return
+	}
+	if a.btnNext != nil && a.btnNext.contains(x, y) {
+		a.doNext()
+		return
+	}
+	for _, bbox := range []*bbox{a.waveformBBox, a.progressBBox} {
+		if bbox != nil && bbox.contains(x, y) {
+			a.waveDragging = true
+			a.seekBBox = bbox
+			if a.engine != nil && a.engine.started && a.engine.Snapshot().Duration > 0 {
+				frac := float64(x-bbox.X) / float64(maxInt(1, bbox.W))
+				if frac < 0 {
+					frac = 0
+				}
+				if frac > 1 {
+					frac = 1
+				}
+				a.engine.SeekAbs(frac * a.engine.Snapshot().Duration)
+			}
+			return
+		}
+	}
+	// queue click / double-click
+	if a.queueBBox != nil && a.queueBBox.contains(x, y) {
+		idx := a.queueScroll + (y - a.queueBBox.Y - 1)
+		n := len(a.displayQueue())
+		if idx >= 0 && idx < n {
+			double := a.lastClickIdx == idx && time.Since(a.lastClickAt) < 500*time.Millisecond
+			a.queueCursor = idx
+			a.lastClickIdx = idx
+			a.lastClickAt = time.Now()
+			if double {
+				a.playQueueCursor()
+			}
+		}
+		return
+	}
+	// disc press starts drag
+	if a.recordBBox != nil && a.recordBBox.contains(x, y) {
+		rb := a.recordBBox
+		a.dragging = &discDrag{
+			Angle: pointerAngle(float64(x), float64(y),
+				float64(rb.X)+float64(rb.W)/2.0, float64(rb.Y)+float64(rb.H)/2.0,
+				float64(rb.W)/2.0, float64(rb.H)/2.0)}
+		return
+	}
+}
+
+func (a *App) tick(dt time.Duration) {
+	if a.engine == nil || !a.engine.started {
+		return
+	}
+	st := a.engine.Snapshot()
+	playing := !st.Paused && st.FileLoaded
+	if playing && a.dragging == nil {
+		a.angle += dt.Seconds() * (2 * mathPi / 1.8) * a.conf.SpinSpeed
+	}
+	if playing {
+		a.sphereYaw += dt.Seconds() * 0.5
+	}
+	a.processJobs()
+	a.refreshPlaylist(false)
+	a.checkWatchdog()
+	a.checkEof()
+	if st.Title != "" {
+		a.notifyTitle(st.Title)
+		if a.current != nil && a.current.Kind == "ytplaylist" && st.Title != a.lyricsTitleSeen {
+			a.lyricsTitleSeen = st.Title
+			md := st.Metadata
+			artist := md["artist"]
+			if artist == "" {
+				artist = md["uploader"]
+			}
+			if artist == "" {
+				artist = md["channel"]
+			}
+			synth := Entry{Kind: "ytvideo", Path: st.Path, URL: st.Path, Title: st.Title, Artist: artist}
+			if st.Duration > 0 {
+				d := st.Duration
+				synth.Duration = &d
+			}
+			a.startLyrics(synth, false)
+		}
+	}
+	_ = strings.TrimSpace
+}
+
+func (a *App) Run() {
+	screen := a.screen
+	screen.EnableMouse()
+	defer func() {
+		a.saveSnapshot()
+		a.viz.Stop()
+		if a.engine != nil {
+			a.engine.Stop()
+		}
+		if a.logFile != nil {
+			_ = a.logFile.Close()
+		}
+	}()
+	if a.screenName == "player" {
+		a.ensureEngine()
+	}
+	evCh := make(chan tcell.Event, 32)
+	go func() {
+		for {
+			ev := screen.PollEvent()
+			if ev == nil {
+				return
+			}
+			evCh <- ev
+		}
+	}()
+	sigCh := make(chan os.Signal, 2)
+	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGHUP)
+	defer signal.Stop(sigCh)
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	lastTick := time.Now()
+	a.w, a.h = screen.Size()
+	for {
+		a.draw()
+		select {
+		case ev := <-evCh:
+			switch e := ev.(type) {
+			case *tcell.EventResize:
+				screen.Sync()
+				a.w, a.h = screen.Size()
+			case *tcell.EventKey:
+				if a.handleKeyDispatch(e) {
+					return
+				}
+			case *tcell.EventMouse:
+				if a.screenName == "player" && !a.showHelp && !a.showLog {
+					a.handleMouse(e)
+					if a.quitRequested {
+						return
+					}
+				}
+			}
+		case <-ticker.C:
+			now := time.Now()
+			dt := now.Sub(lastTick)
+			lastTick = now
+			if a.screenName == "player" {
+				a.tick(dt)
+			} else {
+				a.processJobs()
+			}
+		case <-sigCh:
+			return
+		}
+		if a.quitRequested {
+			return
+		}
+	}
+}
+
+func (a *App) draw() {
+	a.w, a.h = a.screen.Size()
+	if a.w < 90 || a.h < 32 {
+		a.screen.Clear()
+		a.drawGradient()
+		a.text(0, 0, a.t("too_small")+" (90x32)", a.theme.warn, true)
+		a.screen.Show()
+		return
+	}
+	if a.screenName == "settings" {
+		a.drawSettings()
+	} else if a.showLog {
+		a.drawLog()
+	} else {
+		a.drawPlayer()
+		if a.showHelp {
+			a.drawHelp()
+		}
+	}
+	a.screen.Show()
+}
+
+func (a *App) handleKeyDispatch(ev *tcell.EventKey) bool {
+	if a.w < 90 || a.h < 32 {
+		// a.w/a.h updated in draw; also refresh here
+		a.w, a.h = a.screen.Size()
+		if a.w < 90 || a.h < 32 {
+			if ev.Key() == tcell.KeyEscape || ev.Rune() == 'q' {
+				return true
+			}
+			return false
+		}
+	}
+	if a.showHelp {
+		a.showHelp = false
+		return false
+	}
+	if a.showLog {
+		switch ev.Key() {
+		case tcell.KeyUp:
+			a.logScroll++
+		case tcell.KeyDown:
+			if a.logScroll > 0 {
+				a.logScroll--
+			}
+		case tcell.KeyEscape:
+			a.showLog = false
+		default:
+			if ev.Rune() == 'q' || ev.Rune() == 't' {
+				a.showLog = false
+			}
+		}
+		return false
+	}
+	if a.screenName == "settings" {
+		a.handleSettingsKey(ev)
+		return false
+	}
+	return a.handlePlayerKey(ev)
+}
