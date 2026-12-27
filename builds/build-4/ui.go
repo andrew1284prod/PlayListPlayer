@@ -24,9 +24,11 @@ type hoverTarget struct {
 }
 
 type discDrag struct {
-	Angle float64
-	Total float64
-	Moved bool
+	Angle    float64
+	Total    float64
+	Moved    bool
+	StartPos float64
+	Duration float64
 }
 
 type resTheme struct {

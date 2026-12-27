@@ -319,9 +319,19 @@ func (a *App) drawMini() {
 		yy += 3
 	}
 	// thick progress bar
+	displayPos := st.TimePos
+	if a.dragging != nil && a.dragging.Moved && a.conf.Artwork != "sphere" && a.dragging.Duration > 0 {
+		displayPos = a.dragging.StartPos + a.dragging.Total/(2*mathPi)*10.0
+		if displayPos < 0 {
+			displayPos = 0
+		}
+		if displayPos > a.dragging.Duration {
+			displayPos = a.dragging.Duration
+		}
+	}
 	posFrac := 0.0
 	if st.Duration > 0 {
-		posFrac = st.TimePos / st.Duration
+		posFrac = displayPos / st.Duration
 	}
 	tLeft := "[" + fmtTime(st.TimePos) + "]"
 	tRight := fmtTime(st.Duration)
@@ -553,9 +563,19 @@ func (a *App) drawPlayer() {
 	} else {
 		levelsWave = make([]int, ww)
 	}
+	displayPos := st.TimePos
+	if a.dragging != nil && a.dragging.Moved && a.conf.Artwork != "sphere" && a.dragging.Duration > 0 {
+		displayPos = a.dragging.StartPos + a.dragging.Total/(2*mathPi)*10.0
+		if displayPos < 0 {
+			displayPos = 0
+		}
+		if displayPos > a.dragging.Duration {
+			displayPos = a.dragging.Duration
+		}
+	}
 	posFrac := 0.0
 	if st.Duration > 0 {
-		posFrac = st.TimePos / st.Duration
+		posFrac = displayPos / st.Duration
 	}
 	for ri := 0; ri < 3; ri++ {
 		x := 2
@@ -587,7 +607,7 @@ func (a *App) drawPlayer() {
 	a.waveformBBox = &bbox{X: 2, Y: wy, W: ww, H: waveH}
 	// thick progress bar
 	by2 := wy + waveH
-	tLeft := "[" + fmtTime(st.TimePos) + "]"
+	tLeft := "[" + fmtTime(displayPos) + "]"
 	tRight := fmtTime(st.Duration)
 	a.text(2, by2, tLeft, a.theme.accent, true)
 	barX := 2 + runeLen(tLeft) + 1

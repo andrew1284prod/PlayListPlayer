@@ -635,13 +635,24 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 	if a.dragging != nil && a.recordBBox != nil {
 		rb := a.recordBBox
 		if released {
-			total, moved := a.dragging.Total, a.dragging.Moved
+			drag := a.dragging
 			a.dragging = nil
 			insideNow := rb.contains(x, y)
-			if moved && a.conf.Artwork != "sphere" && a.engine != nil && a.engine.started {
+			if drag.Moved && a.conf.Artwork != "sphere" && a.engine != nil && a.engine.started {
 				// one full manual turn = 10s of track (not the whole track)
-				a.engine.Seek(total / (2 * mathPi) * 10.0)
-			} else if !moved && insideNow && a.ensureEngine() {
+				target := drag.StartPos + drag.Total/(2*mathPi)*10.0
+				if drag.Duration > 0 {
+					if target < 0 {
+						target = 0
+					}
+					if target > drag.Duration {
+						target = drag.Duration
+					}
+					a.engine.SeekAbs(target)
+				} else {
+					a.engine.Seek(drag.Total / (2 * mathPi) * 10.0)
+				}
+			} else if !drag.Moved && insideNow && a.ensureEngine() {
 				a.engine.TogglePause()
 			}
 			return
@@ -772,10 +783,18 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 	// disc press starts drag
 	if a.recordBBox != nil && a.recordBBox.contains(x, y) {
 		rb := a.recordBBox
+		startPos, dur := 0.0, 0.0
+		if a.engine != nil && a.engine.started {
+			st := a.engine.Snapshot()
+			startPos, dur = st.TimePos, st.Duration
+		}
 		a.dragging = &discDrag{
 			Angle: pointerAngle(float64(x), float64(y),
 				float64(rb.X)+float64(rb.W)/2.0, float64(rb.Y)+float64(rb.H)/2.0,
-				float64(rb.W)/2.0, float64(rb.H)/2.0)}
+				float64(rb.W)/2.0, float64(rb.H)/2.0),
+			StartPos: startPos,
+			Duration: dur,
+		}
 		return
 	}
 }
