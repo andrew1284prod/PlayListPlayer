@@ -47,7 +47,6 @@ func (a *App) settingsRowsFor(conf *Config) []setRow {
 		{"restore_session", a.t("restore_session"), "toggle", onoff(conf.RestoreSession)},
 		{"theme", a.t("theme"), "cycle", conf.Theme},
 		{"artwork", a.t("artwork"), "cycle", conf.Artwork},
-		{"spin_speed", a.t("spin"), "slider", fmt.Sprintf("%.2fx", conf.SpinSpeed)},
 		{"language", a.t("language"), "cycle", langName(a.lang)},
 		{"reset", a.t("reset"), "action", "⟲"},
 		{"back", a.t("back"), "action", "↵"},
@@ -570,6 +569,7 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 			if moved && a.conf.Artwork != "sphere" && a.engine != nil && a.engine.started &&
 				a.engine.Snapshot().Duration > 0 {
 				a.engine.Seek(total / (2 * mathPi) * a.engine.Snapshot().Duration)
+				a.angle = 0 // progress now reflects the new position
 			} else if !moved && insideNow && a.ensureEngine() {
 				a.engine.TogglePause()
 			}
@@ -715,9 +715,8 @@ func (a *App) tick(dt time.Duration) {
 	}
 	st := a.engine.Snapshot()
 	playing := !st.Paused && st.FileLoaded
-	if playing && a.dragging == nil {
-		a.angle += dt.Seconds() * (2 * mathPi / 1.8) * a.conf.SpinSpeed
-	}
+	// disc angle is progress-driven in draw (one revolution per track);
+	// a.angle is only the manual drag/keyboard offset.
 	if playing {
 		a.sphereYaw += dt.Seconds() * 0.5
 	}
@@ -822,9 +821,13 @@ func (a *App) Run() {
 func (a *App) draw() {
 	a.w, a.h = a.screen.Size()
 	if a.w < 90 || a.h < 32 {
-		a.screen.Clear()
-		a.drawGradient()
-		a.text(0, 0, a.t("too_small")+" (90x32)", a.theme.warn, true)
+		if a.w < 36 || a.h < 10 {
+			a.screen.Clear()
+			a.drawGradient()
+			a.text(0, 0, a.t("too_small")+" (90x32)", a.theme.warn, true)
+		} else {
+			a.drawMini()
+		}
 		a.screen.Show()
 		return
 	}
@@ -842,10 +845,10 @@ func (a *App) draw() {
 }
 
 func (a *App) handleKeyDispatch(ev *tcell.EventKey) bool {
-	if a.w < 90 || a.h < 32 {
+	if a.w < 36 || a.h < 10 {
 		// a.w/a.h updated in draw; also refresh here
 		a.w, a.h = a.screen.Size()
-		if a.w < 90 || a.h < 32 {
+		if a.w < 36 || a.h < 10 {
 			if ev.Key() == tcell.KeyEscape || ev.Rune() == 'q' {
 				return true
 			}

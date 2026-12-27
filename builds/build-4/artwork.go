@@ -33,21 +33,27 @@ func discZone(u, v float64) int {
 	if r < 0.055 {
 		return zoneHole
 	}
-	lx := u*0.9397 + v*0.3420 - 0.10
-	ly := -u*0.3420 + v*0.9397 + 0.04
-	if math.Abs(lx) <= 0.30 && math.Abs(ly) <= 0.30 {
-		if (lx-0.20)*(lx-0.20)+(ly-0.20)*(ly-0.20) < 0.006 {
+	if r < 0.34 {
+		// circular label with a marker dot on its rim at angle 0
+		if (u-0.27)*(u-0.27)+v*v < 0.004 {
 			return zoneMarker
 		}
 		return zoneLabel
 	}
 	if r > 0.36 {
+		nd := math.Mod(math.Atan2(v, u), 2*math.Pi)
+		if nd < 0 {
+			nd += 2 * math.Pi
+		}
 		diff := math.Mod(math.Atan2(v, u)-0.8, 2*math.Pi)
 		if diff < 0 {
 			diff += 2 * math.Pi
 		}
 		if diff < 0.45 || diff > 2*math.Pi-0.45 {
 			return zoneSheen
+		}
+		if r > 0.90 && (nd < 0.14 || nd > 2*math.Pi-0.14) {
+			return zoneMarker // rotating rim notch
 		}
 	}
 	if int(r*36)%2 == 0 {

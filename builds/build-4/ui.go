@@ -143,7 +143,7 @@ var playModes = []string{"list", "loop", "shuffle", "stop", "queue"}
 func NewApp(conf Config, initialURL string, startSettings bool) *App {
 	a := &App{
 		conf: conf, lang: conf.Lang, initialURL: initialURL,
-		screenName: "player", viz: NewVisualizer(), angle: 0.7, sphereYaw: 0.5,
+		screenName: "player", viz: NewVisualizer(), angle: 0, sphereYaw: 0.5,
 		attempts: map[retryKey]int{}, smoothed: make([]float64, nBands), peaks: make([]float64, nBands),
 		mode: "list", lyricsCh: make(chan lyricsResult, 4), waveCh: make(chan waveResult, 4),
 		dlCh: make(chan dlResult, 4), plCh: make(chan []Entry, 4), plPos: -1,

@@ -204,6 +204,232 @@ func volumeBarStr(label string, vol int) string {
 		strings.Repeat("▒", 16-volf), vol)
 }
 
+func (a *App) miniButton(x, y int, label string, hovered bool) *bbox {
+	text := "[" + label + "]"
+	for i, ch := range []rune(text) {
+		if hovered {
+			a.cellBg(x+i, y, ch, a.theme.bgDark, a.theme.accent, true)
+		} else {
+			a.cell(x+i, y, ch, a.theme.accent, true)
+		}
+	}
+	return &bbox{X: x, Y: y, W: runeLen(text), H: 1}
+}
+
+func (a *App) drawMini() {
+	a.screen.Clear()
+	a.drawGradient()
+	a.recordBBox = nil
+	a.waveformBBox = nil
+	a.progressBBox = nil
+	if a.engineErr != "" {
+		a.textMax(0, 0, a.engineErr, a.theme.warn, true, a.w)
+		return
+	}
+	if a.engine == nil || !a.engine.started {
+		a.ensureEngine()
+		if a.engineErr != "" {
+			a.textMax(0, 0, a.engineErr, a.theme.warn, true, a.w)
+			return
+		}
+	}
+	st := a.engine.Snapshot()
+	playing := a.engine.started && !st.Paused && st.FileLoaded
+	// top bar: exit left, mode right
+	exitText := "[q] " + a.t("quit_hint")
+	a.exitBBox = a.miniButton(0, 0, "q "+a.t("quit_hint"), a.hover != nil && a.hover.Kind == "exit")
+	_ = exitText
+	rightTop := fmt.Sprintf("%s: %s", a.t("mode_word"), a.mode)
+	a.textMax(a.w-runeLen(rightTop), 0, rightTop, a.theme.muted, false, a.w/2)
+	yy := 1
+	meta := a.currentMeta()
+	title := "—"
+	if len(meta) > 0 {
+		title = meta[0][1]
+	}
+	a.textCenter(yy, title, a.theme.accent, true, a.w-2)
+	yy++
+	if a.h >= 14 {
+		parts := []string{}
+		for _, p := range meta[1:4] {
+			if p[1] != "" && p[1] != "-" {
+				parts = append(parts, p[1])
+			}
+		}
+		sub := strings.Join(parts, " • ")
+		if sub == "" {
+			sub = "—"
+		}
+		a.textCenter(yy, sub, a.theme.muted, false, a.w-2)
+		yy++
+	}
+	if a.h >= 20 {
+		ww := a.w - 4
+		var levelsWave []int
+		if a.waveformRaw != nil {
+			key := fmt.Sprintf("%s|%d|%v", a.waveformFor, ww, a.conf.WaveformSmooth)
+			if a.waveCacheKey != key {
+				a.waveCacheKey = key
+				a.waveCache = resampleWaveform(a.waveformRaw, ww, a.conf.WaveformSmooth)
+			}
+			levelsWave = a.waveCache
+		} else {
+			levelsWave = make([]int, ww)
+		}
+		posFrac := 0.0
+		if st.Duration > 0 {
+			posFrac = st.TimePos / st.Duration
+		}
+		for ri := 0; ri < 3; ri++ {
+			x, runCh, runStart := 2, rune(0), 2
+			var runFg tcell.Color
+			flush := func(endX int) {
+				if runCh != 0 && runCh != ' ' {
+					for xx := runStart; xx < endX; xx++ {
+						a.cell(xx, yy+ri, runCh, runFg, false)
+					}
+				}
+			}
+			for ci, lvl := range levelsWave {
+				ch := waveformColumns[maxInt(0, minInt(5, lvl))][ri]
+				fgc := a.theme.muted
+				if float64(ci)/float64(maxInt(1, ww)) <= posFrac {
+					fgc = a.theme.accent
+				}
+				if ch != runCh || fgc != runFg {
+					flush(x)
+					runCh, runFg, runStart = ch, fgc, x
+				}
+				x++
+			}
+			flush(x)
+		}
+		a.waveformBBox = &bbox{X: 2, Y: yy, W: ww, H: 3}
+		yy += 3
+	}
+	// thick progress bar
+	posFrac := 0.0
+	if st.Duration > 0 {
+		posFrac = st.TimePos / st.Duration
+	}
+	tLeft := "[" + fmtTime(st.TimePos) + "]"
+	tRight := fmtTime(st.Duration)
+	a.text(0, yy, tLeft, a.theme.accent, true)
+	barX := runeLen(tLeft) + 1
+	barW := maxInt(8, a.w-barX-runeLen(tRight)-2)
+	headI := int(posFrac * float64(barW))
+	if headI < 0 {
+		headI = 0
+	}
+	if headI > barW-1 {
+		headI = barW - 1
+	}
+	if headI > 0 {
+		a.text(barX, yy, strings.Repeat("█", headI), a.theme.accent, false)
+	}
+	a.text(barX+headI, yy, "◆", a.theme.accent, true)
+	if headI+1 < barW {
+		a.text(barX+headI+1, yy, strings.Repeat("▒", barW-headI-1), a.theme.muted, false)
+	}
+	a.progressBBox = &bbox{X: barX, Y: yy, W: barW, H: 1}
+	a.text(barX+barW+1, yy, tRight, a.theme.muted, false)
+	yy++
+	// single-row buttons
+	playLabel := "▶ PLAY"
+	if playing {
+		playLabel = "❚❚ PAUSE"
+	}
+	pw, mw, nw := 4, runeLen(playLabel)+2, 4
+	totalBW := pw + 1 + mw + 1 + nw
+	bx := maxInt(0, (a.w-totalBW)/2)
+	a.btnPrev = a.miniButton(bx, yy, "<<", a.hover != nil && a.hover.Kind == "prev")
+	a.btnPlay = a.miniButton(bx+pw+1, yy, playLabel, a.hover != nil && a.hover.Kind == "play")
+	a.btnNext = a.miniButton(bx+pw+1+mw+1, yy, ">>", a.hover != nil && a.hover.Kind == "next")
+	vol := int(a.conf.Volume)
+	if a.engine != nil && a.engine.started {
+		vol = int(st.Volume + 0.5)
+	}
+	volf := vol * 16 / 100
+	if volf < 0 {
+		volf = 0
+	}
+	if volf > 16 {
+		volf = 16
+	}
+	volS := fmt.Sprintf("%s [%s%s] %d%%", a.t("volume_bar"), strings.Repeat("█", volf),
+		strings.Repeat("▒", 16-volf), vol)
+	if a.h >= 16 {
+		yy++
+		a.text(0, yy, volS, a.theme.fg, false)
+	}
+	yy++
+	// queue panel filling the rest
+	footerH := 1
+	bh := a.h - footerH - yy
+	if bh < 3 {
+		bh = 3
+	}
+	dq := a.displayQueue()
+	curIdx := -1
+	if len(a.mpdPlaylist) > 0 && st.HasPos {
+		curIdx = st.PlaylistPos
+	}
+	a.drawPanel(0, yy, a.w, bh, fmt.Sprintf("%s · mpv [%d]", a.t("queue"), len(dq)), true)
+	a.queueBBox = &bbox{X: 0, Y: yy, W: a.w, H: bh}
+	innerH := bh - 2
+	if a.queueCursor >= len(dq) {
+		a.queueCursor = maxInt(0, len(dq)-1)
+	}
+	if a.queueCursor < a.queueScroll {
+		a.queueScroll = a.queueCursor
+	}
+	if innerH > 0 && a.queueCursor >= a.queueScroll+innerH {
+		a.queueScroll = a.queueCursor - innerH + 1
+	}
+	if len(dq) == 0 {
+		a.textMax(2, yy+1, a.t("queue_empty"), a.theme.muted, false, a.w-4)
+	}
+	for ri := 0; ri < innerH; ri++ {
+		idx := a.queueScroll + ri
+		if idx >= len(dq) {
+			break
+		}
+		e := dq[idx]
+		marker := " "
+		if idx == curIdx {
+			marker = "▶"
+		}
+		text := fmt.Sprintf("%s %d %s", marker, idx+1, firstNonEmpty(e.Title, e.Path))
+		rowY := yy + 1 + ri
+		if idx == a.queueCursor {
+			for xx := 1; xx < a.w-1; xx++ {
+				a.cellBg(xx, rowY, ' ', a.theme.bgDark, a.theme.accent, false)
+			}
+			for j, ch := range []rune(text) {
+				if 1+j >= a.w-1 {
+					break
+				}
+				a.cellBg(1+j, rowY, ch, a.theme.bgDark, a.theme.accent, false)
+			}
+		} else {
+			fg := a.theme.fg
+			if a.hover != nil && a.hover.Kind == "queue" && a.hover.Index == idx {
+				fg = a.theme.accent
+			}
+			a.textMax(1, rowY, text, fg, idx == curIdx, a.w-4)
+		}
+	}
+	msg := ""
+	if time.Now().Before(a.statusUntil) {
+		msg = a.statusMsg
+	}
+	footer := a.t("hints")
+	if msg != "" {
+		footer = msg + "   " + footer
+	}
+	a.textMax(0, a.h-1, footer, a.theme.muted, false, a.w)
+}
+
 func (a *App) drawPlayer() {
 	a.screen.Clear()
 	a.drawGradient()
@@ -264,7 +490,11 @@ func (a *App) drawPlayer() {
 	if a.conf.Artwork == "sphere" {
 		rows = renderSphere(artCols, artRows, a.smoothed, a.sphereYaw)
 	} else {
-		rows = renderDisc(artCols, artRows, a.angle)
+		discAngle := a.angle
+		if st.Duration > 0 {
+			discAngle += st.TimePos / st.Duration * 2 * mathPi
+		}
+		rows = renderDisc(artCols, artRows, discAngle)
 	}
 	a.drawArtRows(artX, artY, rows)
 	a.recordBBox = &bbox{X: artX, Y: artY, W: artCols, H: artRows}
@@ -287,7 +517,8 @@ func (a *App) drawPlayer() {
 	ly := artY + artRows
 	if len(a.lyricsLines) > 0 {
 		idx := lyricIndex(a.lyricsLines, st.TimePos)
-		for off, li := range []int{idx - 1, idx, idx + 1} {
+		for _, pr := range [][2]int{{-1, idx - 1}, {0, idx}, {1, idx + 1}} {
+			off, li := pr[0], pr[1]
 			if li < 0 || li >= len(a.lyricsLines) {
 				continue
 			}

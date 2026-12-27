@@ -175,6 +175,19 @@ func TestVolumeBarClamp(t *testing.T) {
 	}
 }
 
+func TestDiscLabelCircle(t *testing.T) {
+	// center label is circular now (no square patch): inside r<0.34 everywhere
+	for _, p := range [][2]float64{{0.1, 0}, {0, 0.2}, {-0.2, 0.1}, {0.15, -0.15}} {
+		z := discZone(p[0], p[1])
+		if z != zoneLabel && z != zoneMarker {
+			t.Fatalf("discZone%v = %d, want label/marker", p, z)
+		}
+	}
+	if z := discZone(0.5, 0.5); z == zoneLabel {
+		t.Fatal("point at r=0.71 must not be label")
+	}
+}
+
 func TestSnapshotRoundtrip(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
