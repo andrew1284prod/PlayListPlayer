@@ -611,7 +611,7 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 			a.hover = &hoverTarget{Kind: "queue", Index: idx}
 		}
 	}
-	released := btns == 0 && (a.dragging != nil || a.waveDragging || a.volumeDragging)
+	released := (btns&tcell.Button1) == 0 && (a.dragging != nil || a.waveDragging || a.volumeDragging)
 	pressed1 := btns&tcell.Button1 != 0
 	if btns&(tcell.Button1) != 0 || btns&(tcell.WheelUp|tcell.WheelDown) != 0 {
 		a.log(fmt.Sprintf("mouse x=%d y=%d btns=%d hover=%v", x, y, btns, a.hover != nil))
@@ -620,7 +620,6 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 	if a.waveDragging {
 		if released {
 			a.waveDragging = false
-			a.volumeDragging = false
 			a.seekBBox = nil
 			return
 		}
@@ -641,8 +640,13 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		return
 	}
 	// active volume drag
-	if a.volumeDragging && a.volumeBBox != nil {
-		if !released {
+	if a.volumeDragging {
+		if (btns & tcell.Button1) == 0 {
+			_ = a.conf.save()
+			a.volumeDragging = false
+			return
+		}
+		if a.volumeBBox != nil {
 			frac := float64(x-a.volumeBBox.X) / float64(maxInt(1, a.volumeBBox.W))
 			if frac < 0 {
 				frac = 0
@@ -655,8 +659,6 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 			if a.engine != nil {
 				a.engine.SetVolume(vol)
 			}
-		} else {
-			_ = a.conf.save()
 		}
 		return
 	}

@@ -133,3 +133,20 @@
 - Вращение: drawPlayer считает discAngle = progressAngle(timePos/duration*2π) + a.angle (ручной оффсет); drag на release правит seek и сбрасывает оффсет в 0, поэтому один ручной оборот = один оборот по прогрессу = весь трек. Авто-вращения по секундомеру больше нет, spin_speed убран из настроек.
 - Мини-режим (drawMini): при окне <90x32 (но >=36x10) вместо плашки too_small — компактный экран: выход, название, waveform при h>=20, толстый прогресс, однострочные кнопки [<<][▶][>>] (кликабельны), громкость отдельной строкой, очередь на оставшиеся ряды. Порог too_small сдвинут на 36x10.
 - Проверено: юниты (включая TestDiscLabelCircle); tmux 170x50 — лирика на строках выше заголовка без наезда, drag диска работает; tmux 70x24 — мини-режим целый, кнопки/громкость не налезают; выход чистый.
+
+2026-12-27 (build-4 fix) — PlayListPlayer (Go, build-4): краш по a.current после playEntry и «volume bar» вечно в drag.
+- builds/build-4/ui.go: playEntry — a.current = &e / &local брали адрес локальных переменных, уехавших из функции; чтение a.current.Path (snapshot, EOF, отрисовка) по мёртвому указателю.
+- builds/build-4/input.go:647-661 — при отпускании кнопки громкости флаг a.volumeDragging не сбрасывался, блок volume drag оставался активным навсегда: после release каждый mouse-событие уходил в этот блок, volume bar переставала реагировать на клики/drag.
+- Попутно убрано выставление a.volumeDragging = false из блока release wave drag (чужой флаг; wave и volume dragging независимы).
+- Починили: в playEntry a.current = new(Entry); *a.current = e (и = local) вместо &e/&local. Для volume drag: released считается по (btns&Button1)==0 (не btns==0), блок volume drag не требует непустой volumeBBox (иначе при nil bbox флаг протекал навсегда) и сбрасывает флаг при любом событии без Button1.
+- draw.go nil-проверки a.current (a.current != nil) оставлены как есть — a.current остаётся *Entry после правки playEntry.
+- Проверено: go vet чист, go build, go test 11/11, gofmt без изменений по build-4. Пересобран и установленный бинарь обновлён (builds/build-4/plp и ~/.local/share/playlistplayer/plp).
+- Не проверено: живой drag мыши по volume bar в реальном терминале (тесты без мыши).
+- Может сломаться дальше: drag volume bar математика (frac по volumeBBox) не покрыта юнит-тестом; wheel-событие во время drag теперь тоже отпустит drag (следствие проверки Button1).
+
+2026-12-27 (build-4) — plp-update сделан адаптивным под будущие релизы с отдельным AppImage.
+- builds/build-4/main.go: doUpdate() раньше качал только сырой бинарь plp-linux-{goarch} и перезаписывал exe.
+- Теперь определяет режим установки: если есть $APPIMAGE и файл доступен на запись — обновляет AppImage-файл; иначе обновляет resolved executable (обычная установка/текущий AppImage-bootstrap, который ставит бинарь в ~/.local/share/playlistplayer/plp).
+- Источник URL: сначала GitHub Releases API (/releases/latest), выбор ассета по типу (AppImage/бинарь) и архитектуре (GOARCH + uname-арх); fallback на прямые URL latest/download.
+- Проверено: go vet, go build, go test 11/11. Живой сетевой апдейт против реального релиза не проверялся (релизных ассетов/новой схемы может ещё не быть).
+- Риск: если будущий AppImage-установщик поменяет схему (не $APPIMAGE, не бинарь в share), потребуется ещё одна адаптация; имена ассетов подбираются эвристикой + API.

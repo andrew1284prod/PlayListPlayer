@@ -439,7 +439,8 @@ func (a *App) playEntry(entry Entry, context []Entry, idx int) bool {
 		return false
 	}
 	e := entry
-	a.current = &e
+	a.current = new(Entry)
+	*a.current = e
 	if context != nil {
 		a.listContext = append([]Entry{}, context...)
 		a.contextIndex = idx
@@ -453,7 +454,8 @@ func (a *App) playEntry(entry Entry, context []Entry, idx int) bool {
 			local.Kind = "local"
 			local.Path = cached
 			local.URL = cached
-			a.current = &local
+			a.current = new(Entry)
+			*a.current = local
 			a.loadEntryNow(local)
 			return true
 		}
