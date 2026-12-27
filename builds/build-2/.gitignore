@@ -1,0 +1,5 @@
+dist/
+*.AppImage
+__pycache__/
+AppDir/*.AppImage
+AppDir/usr/share/playlistplayer/

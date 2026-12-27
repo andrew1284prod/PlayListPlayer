@@ -1,0 +1,96 @@
+#!/bin/sh
+# PlaylistPlayer build-2 AppImage bootstrap installer.
+# Downloads the python TUI program (or falls back to the bundled copy),
+# stores it on this machine and registers plp commands in PATH,
+# exactly like install.py. mpv is the host's job (any distro package).
+set -eu
+
+APPDIR="${APPDIR:-$(dirname "$(readlink -f "$0")")}"
+BUNDLED="$APPDIR/usr/share/playlistplayer"
+TARGET="${XDG_DATA_HOME:-$HOME/.local/share}/playlistplayer"
+BIN="${XDG_BIN_HOME:-$HOME/.local/bin}"
+RAW="https://github.com/andrew1284prod/PlayListPlayer/raw/refs/heads/main/builds/build-2"
+
+mkdir -p "$TARGET" "$BIN"
+
+fetch() {
+    # $1 = file name; prefer fresh download from GitHub, bundled copy as fallback
+    if [ "${PLP_APPIMAGE_OFFLINE:-0}" != "1" ] && command -v curl >/dev/null 2>&1; then
+        if curl -fsSL --max-time 60 "$RAW/$1" -o "$TARGET/$1.tmp" 2>/dev/null; then
+            mv "$TARGET/$1.tmp" "$TARGET/$1"
+            return 0
+        fi
+        rm -f "$TARGET/$1.tmp"
+    fi
+    if [ -f "$BUNDLED/$1" ]; then
+        cp "$BUNDLED/$1" "$TARGET/$1"
+        return 0
+    fi
+    echo "error: cannot obtain $1 (no network and no bundled copy)" >&2
+    exit 1
+}
+
+for f in plp_tui.py install.py version.json; do
+    fetch "$f"
+done
+chmod 755 "$TARGET/plp_tui.py" "$TARGET/install.py" 2>/dev/null || true
+
+for name in plp plp-config plp-update playlist playlistconfig playlistupdate playlistupd; do
+    ln -sf "$TARGET/plp_tui.py" "$BIN/$name"
+done
+
+distro_hint() {
+    # $1 = package name on this distro family
+    if [ -r /etc/os-release ]; then
+        id=$(. /etc/os-release; echo "${ID:-} ${ID_LIKE:-}")
+        case " $id " in
+            *" void "*) echo "sudo xbps-install $1" ;;
+            *" debian "*|*" ubuntu "*) echo "sudo apt-get install $1" ;;
+            *" arch "*|*" manjaro "*) echo "sudo pacman -S $1" ;;
+            *" fedora "*|*" rhel "*) echo "sudo dnf install $1" ;;
+            *" alpine "*) echo "sudo apk add $1" ;;
+            *" suse "*) echo "sudo zypper install $1" ;;
+            *) echo "install package '$1' with your distro package manager" ;;
+        esac
+    else
+        echo "install package '$1' with your distro package manager"
+    fi
+}
+
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "error: python3 not found. $(distro_hint python3)" >&2
+    exit 1
+fi
+
+if ! command -v mpv >/dev/null 2>&1; then
+    echo "error: mpv not found. $(distro_hint mpv)" >&2
+    echo "app files are installed in $TARGET - install mpv and run: plp" >&2
+    exit 1
+fi
+
+if ! command -v yt-dlp >/dev/null 2>&1; then
+    echo "yt-dlp not found, downloading standalone binary to $BIN ..."
+    case "$(uname -m)" in
+        aarch64|arm64) asset=yt-dlp_linux_aarch64 ;;
+        *) asset=yt-dlp_linux ;;
+    esac
+    if command -v curl >/dev/null 2>&1 && \
+       curl -fsSL --max-time 120 "https://github.com/yt-dlp/yt-dlp/releases/latest/download/$asset" -o "$BIN/yt-dlp.tmp"; then
+        mv "$BIN/yt-dlp.tmp" "$BIN/yt-dlp"
+        chmod 755 "$BIN/yt-dlp"
+    else
+        rm -f "$BIN/yt-dlp.tmp"
+        echo "error: could not download yt-dlp. $(distro_hint yt-dlp)  or: pip install --user yt-dlp" >&2
+        exit 1
+    fi
+fi
+
+command -v ffmpeg >/dev/null 2>&1 || echo "warning: ffmpeg not found, visualizer will use demo mode. $(distro_hint ffmpeg)" >&2
+
+echo "PlaylistPlayer build-2 installed to $TARGET (commands in $BIN)"
+
+if [ "${1:-}" = "--install-only" ]; then
+    exit 0
+fi
+
+exec "$BIN/plp" "$@"

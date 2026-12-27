@@ -1,0 +1,6 @@
+{
+    "build": 2,
+    "version": "2.0.0",
+    "versionpreview": "Own TUI player: spinning vinyl, built-in visualizer, mpv+yt-dlp inside, 403 retry fix, in-TUI settings",
+    "versiontype": "build-2"
+}

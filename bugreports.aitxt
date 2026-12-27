@@ -1,4 +1,4 @@
-СТАТУС: ОСТАВИТЬ — GUI (PyQt6) на этой машине не запускался (нет PyQt6/cava/socat/yt-dlp), проверялась только логика.
+СТАТУС: ОСТАВИТЬ — build-2 проверен на локальных файлах в tmux; живой YouTube со звуком через build-2, мышь по пластинке и запуск AppImage на других дистрах не проверялись.
 
 2026-12-08 — Битый/невалидный configs/config.json ронял run_mpv.py с JSONDecodeError трейсом.
 - run_mpv.py:35 — json.load без try/except.
@@ -47,3 +47,13 @@
 2026-12-08 (2.0.1) — plp-config падал с ModuleNotFoundError: No module named 'tkinter' на Void после установки.
 - Причина: в DEPS для void/suse/alpine стоял пакет tk — это только либы Tcl/Tk, модуль python _tkinter им не поставляется. Проверено по репозиторию Void (xbps-query): нужен python3-tkinter.
 - Починили маппинг: void/alpine -> python3-tkinter, suse -> python3-tk; arch оставлен tk (там _tkinter внутри пакета python, tk — стандартная рекомендация), debian python3-tk и fedora python3-tkinter были верны.
+
+2026-12-27 — Build-1 иногда не мог проиграть песню: googlevideo 403 на переходе треков, трек скипался молча.
+- Диагноз по логам tmux-панели mpv (playlist_session): 8 раз за скроллбэк "[ffmpeg] https: HTTP error 403 Forbidden" + "[timeline] failed to load segment" на itag=251/c=VISIONOS URL, треки доигрывали до 97-98% или скипались с 0% (Bling-bang-bang-born). Токен живой (+6ч), публичный IP совпадает с ip в URL, IPv6 нет; свежая экстракция того же трека вручную отдала 206 — плавает.
+- builds/build-1/run_mpv.py:99-100 + gui_config.py:71,331 — prefetch/gapless по умолчанию True: два параллельных стрима на переходах дёргают googlevideo; yt-dlp 2026.12.06 без JS-рантайма берёт VISIONOS-форматы.
+- Фикс в build-2 (builds/build-2/plp_tui.py): prefetch/gapless дефолт False; установщик выключает их в существующем конфиге; MpvEngine.retry_reason + App.check_watchdog — до 2 повторов со свежей экстракцией при load-timeout/stall/instant-end; mpv IPC на stdlib socket вместо socat-шелла, уборка сокета при выходе.
+- Заодно переписан весь стек билда-2: свой curses TUI вместо tmux+cava+tkinter, визуалайзер с pulse-монитора (parec/ffmpeg, демо-фолбэк), вращающаяся пластинка (мышь/клавиши), настройки в TUI (темы/качество/тоглы/URL), AppImage-bootstrap установщик (make_appimage.sh + AppDir/AppRun: качает питон-прогу, кладёт в ~/.local/share, симлинки в PATH, yt-dlp standalone при отсутствии).
+- Репозиторий перестроен по билдам: builds/build-1 (легаси, тег build-1) и builds/build-2 (тег build-2), корневой README — оглавление билдов.
+- Проверено: юнит-тесты 11/11 (конфиг/ретрай/пластинка/полосы); живой прогон в tmux на локальных tone.wav через m3u (ao=null, отдельный сокет): игра, вращение диска в игре и стоп на паузе сравнением кадров, next, экран настроек, тоглы shuffle/loop и громкость сохранились в конфиг, чистый выход без висячих mpv/parec; установщик в песочнице (симлинки + миграция prefetch/gapless с сохранением остальных ключей); AppImage собран (948K) и --install-only в песочном HOME работает.
+- Не проверено: живой YouTube-плейлист со звуком через build-2 TUI (тесты шли на локальных файлах с ao=null); визуалайзер на собственном звуке mpv (parec ловил монитор, но тест был без звука); drag-скраб мышью по диску (математика углов покрыта юнитом); AppImage на других дистрах и с FUSE; plp-update против запушенного build-2 до пуша.
+- Может сломаться дальше: на терминалах без truecolor/мыши откат тем в базовые цвета, drag недоступен; одновременный запуск build-1 и build-2 упрётся в общий сокет /tmp/mpv-socket-<user> (движок build-2 отказывается стартовать с понятной ошибкой, socket_path настраивается).
