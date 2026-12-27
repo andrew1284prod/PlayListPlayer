@@ -14,7 +14,7 @@ under `builds/build-N/` with its own git tag of the same name.
 |---|---|---|---|
 | [build-1](builds/build-1/README.md) | `build-1` | Legacy version: tmux session + cava + mpv, Tkinter settings window | tmux · cava · mpv · yt-dlp · tkinter |
 | [build-2](builds/build-2/README.md) | `build-2` | Rewritten own TUI player: spinning vinyl record, built-in visualizer, in-TUI settings, mpv IPC engine, 403 retry fix | curses TUI · mpv · yt-dlp · parec/ffmpeg |
-| [build-3](builds/build-3/README.md) | `build-3` | Browse-mode TUI in the spirit of mousiki: Braille disk/sphere artwork, synced lyrics, waveform progress, library + queue, fuzzy/YouTube search | curses TUI · mpv · yt-dlp · parec/ffmpeg/ffprobe |
+| [build-3](builds/build-3/README.md) | `build-3` | Browse-mode TUI: Braille disk/sphere artwork, synced lyrics, waveform progress, library + queue, fuzzy/YouTube search | curses TUI · mpv · yt-dlp · parec/ffmpeg/ffprobe |
 
 ## Install (current build = build-3)
 
@@ -50,7 +50,7 @@ PlaylistPlayer — это легковесный терминальный пле
 |---|---|---|---|
 | [build-1](builds/build-1/README.md) | `build-1` | Легаси-версия: tmux-сессия + cava + mpv, окно настроек на Tkinter | tmux · cava · mpv · yt-dlp · tkinter |
 | [build-2](builds/build-2/README.md) | `build-2` | Переписанный собственный TUI-плеер: вращающаяся пластинка, встроенный визуалайзер, настройки в TUI, движок mpv по IPC, фикс 403 | curses TUI · mpv · yt-dlp · parec/ffmpeg |
-| [build-3](builds/build-3/README.md) | `build-3` | Browse-TUI в духе mousiki: Braille-диск/сфера, синхронные лирики, waveform-прогресс, библиотека + очередь, fuzzy/YouTube-поиск | curses TUI · mpv · yt-dlp · parec/ffmpeg/ffprobe |
+| [build-3](builds/build-3/README.md) | `build-3` | Browse-TUI: Braille-диск/сфера, синхронные лирики, waveform-прогресс, библиотека + очередь, fuzzy/YouTube-поиск | curses TUI · mpv · yt-dlp · parec/ffmpeg/ffprobe |
 
 ## Установка (актуальный билд = build-3)
 

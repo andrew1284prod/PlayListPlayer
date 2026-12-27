@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PlaylistPlayer build-3: browse-mode TUI player (mpv + yt-dlp inside).
 
-Layout and workflows follow the mousiki reference UX: braille disk
+Layout: braille disk
 artwork (or audio-reactive sphere), metadata column, synced lyrics,
 spectrum strip, waveform progress bar, local library list + queue
 panels, fuzzy search, settings overlay, console log, snapshot restore.
@@ -26,7 +26,7 @@ import time
 import urllib.request
 
 BUILD_NAME = "build-3"
-VERSION = "3.0.3"
+VERSION = "3.0.4"
 APP_DIR = os.path.dirname(os.path.realpath(__file__))
 GITHUB_RAW = "https://github.com/andrew1284prod/PlayListPlayer/raw/refs/heads/main/builds/build-3/"
 CACHE_DIR = os.path.expanduser("~/.cache/playlistplayer")
@@ -238,6 +238,9 @@ STRINGS = {
         "meta_album": "album", "meta_type": "type", "meta_format": "format", "meta_size": "file size",
         "meta_location": "location", "meta_bitrate": "bitrate", "no_lyrics": "—",
         "log_title": "CONSOLE LOG", "mode_word": "режим", "artwork_word": "арт", "quit_hint": "выход",
+        "hover_exit": "выход (клик)", "hover_prev": "предыдущий трек", "hover_play": "играть/пауза",
+        "hover_next": "следующий трек", "hover_disc": "диск: drag — перемотка, клик — пауза, колесо — ±10s, ПКМ — режим",
+        "hover_wave": "прогресс: клик/драг — перемотка, колесо — ±10s", "hover_queue": "очередь: клик — выбор, даблклик — играть, ПКМ — убрать",
         "local_dirs": "Папки музыки (через запятую)", "cache_streams": "Кэшировать потоки YouTube",
         "lyrics_on": "Синхронные лирики (LRCLIB)", "artwork": "Артворк слева", "wave_smooth": "Waveform smooth",
         "restore_session": "Восстанавливать сессию", "settings_save": "s — сохранить и выйти, Esc — отмена",
@@ -268,6 +271,9 @@ STRINGS = {
         "meta_album": "album", "meta_type": "type", "meta_format": "format", "meta_size": "file size",
         "meta_location": "location", "meta_bitrate": "bitrate", "no_lyrics": "—",
         "log_title": "CONSOLE LOG", "mode_word": "mode", "artwork_word": "art", "quit_hint": "quit",
+        "hover_exit": "quit (click)", "hover_prev": "previous track", "hover_play": "play/pause",
+        "hover_next": "next track", "hover_disc": "disc: drag — scrub, click — pause, wheel — ±10s, right-click — mode",
+        "hover_wave": "progress: click/drag — seek, wheel — ±10s", "hover_queue": "queue: click — select, double-click — play, right-click — remove",
         "local_dirs": "Music folders (comma separated)", "cache_streams": "Cache YouTube streams",
         "lyrics_on": "Synced lyrics (LRCLIB)", "artwork": "Left artwork", "wave_smooth": "Waveform smooth",
         "restore_session": "Restore session", "settings_save": "s — save & exit, Esc — cancel",
@@ -1297,6 +1303,10 @@ class App:
         self.quit_requested = False
         self._grad_pairs = None
         self._grad_steps = 10
+        self._grad_fill_pairs = []
+        self._grad_fill_steps = 24
+        self._grad_fill_cache = {}
+        self.hover = None
         self.waveform_bbox = None
         self.list_bbox = None
         self.queue_bbox = None
@@ -1439,8 +1449,23 @@ class App:
                     curses.init_pair(base + 1, slots["muted"], slot)
                     curses.init_pair(base + 2, slots["accent"], slot)
                     self._grad_pairs.append((base, base + 1, base + 2))
+                # detailed diagonal fill: 24 steps, 3-stop bg -> accent tint -> bg2
+                self._grad_fill_pairs = []
+                self._grad_fill_cache = {}
+                _mid = _mix(colors["bg"], colors["accent"], 0.18)
+                for s_i in range(self._grad_fill_steps):
+                    _t = s_i / (self._grad_fill_steps - 1)
+                    _g = _mix(colors["bg"], _mid, _t * 2) if _t < 0.5 else \
+                        _mix(_mid, colors["bg2"], (_t - 0.5) * 2)
+                    _slot = 48 + s_i
+                    curses.init_color(_slot, *_rgb1000(_g))
+                    _pid = 120 + s_i
+                    curses.init_pair(_pid, _slot, _slot)
+                    self._grad_fill_pairs.append(_pid)
             except Exception:
                 self._grad_pairs = [(PAIR_NORMAL, PAIR_MUTED, PAIR_ACCENT)] * 10
+                self._grad_fill_pairs = []
+                self._grad_fill_cache = {}
         else:
             fb = {"bg": curses.COLOR_BLACK, "fg": curses.COLOR_WHITE, "muted": curses.COLOR_WHITE,
                   "accent": curses.COLOR_CYAN, "accent2": curses.COLOR_MAGENTA, "warn": curses.COLOR_YELLOW,
@@ -1450,6 +1475,8 @@ class App:
                 curses.init_pair(pair, fb[fg_name], fb[bg_name])
             self._grad_steps = 10
             self._grad_pairs = [(PAIR_NORMAL, PAIR_MUTED, PAIR_ACCENT)] * 10
+            self._grad_fill_pairs = []
+            self._grad_fill_cache = {}
 
     # ---- snapshot ----
     def snapshot_path(self):
@@ -2007,6 +2034,29 @@ class App:
         return self._grad_pairs[idx][kind]
 
     def draw_gradient(self, win, h, w):
+        if self._grad_fill_pairs:
+            key = (w, h)
+            rows = self._grad_fill_cache.get(key)
+            if rows is None:
+                steps = len(self._grad_fill_pairs)
+                denom = max(1, w + h)
+                rows = []
+                for y in range(h):
+                    segs = []
+                    cur = min(steps - 1, y * steps // denom)
+                    start = 0
+                    for x in range(1, w + 1):
+                        idx = min(steps - 1, (x + y) * steps // denom) if x < w else -1
+                        if idx != cur:
+                            segs.append((start, x, self._grad_fill_pairs[cur]))
+                            cur, start = idx, x
+                    rows.append(segs)
+                self._grad_fill_cache[key] = rows
+            for y, segs in enumerate(rows):
+                for x0, x1, pid in segs:
+                    if x1 > x0:
+                        self.add(win, y, x0, " " * (x1 - x0), curses.color_pair(pid))
+            return
         if not self._grad_pairs:
             return
         steps = len(self._grad_pairs)
@@ -2053,17 +2103,25 @@ class App:
         art_x, art_y = max(0, (w - art_cols) // 2), topbar_h
         # exit button (outlined, top-left) + status top-right
         exit_text = f"[q] {self.t('quit_hint')}"
-        self.exit_bbox = self.draw_button(win, 0, 0, len(exit_text) + 4, exit_text, self.band_pair(2, 0, h))
+        self.exit_bbox = self.draw_button(win, 0, 0, len(exit_text) + 4, exit_text,
+                                          PAIR_SELECT if self.hover == ("exit",) else self.band_pair(2, 0, h))
         right_top = f"{self.t('mode_word')}: {self.mode} · {self.t('artwork_word')}: {self.conf.get('artwork')} · viz {viz_src}"
         self.add(win, 0, max(0, w - 1 - len(right_top)), self.clip(right_top, w // 2),
                  curses.color_pair(self.band_pair(1, 0, h)))
         # static hero artwork, centered
         if self.conf.get("artwork") == "sphere":
-            rows = render_sphere(art_cols, art_rows, self.smoothed, 0.5)
+            rows = render_sphere(art_cols, art_rows, self.smoothed, self.sphere_yaw)
         else:
-            rows = render_braille_disc(art_cols, art_rows, 0.7)
+            rows = render_braille_disc(art_cols, art_rows, self.angle)
         self.draw_braille_rows(win, art_x, art_y, rows)
         self.record_bbox = (art_x, art_y, art_cols, art_rows)
+        if self.hover == ("disc",) and art_cols > 4 and art_rows > 2:
+            _bp = curses.color_pair(PAIR_ACCENT)
+            self.add(win, art_y, art_x, "┌" + "─" * (art_cols - 2) + "┐", _bp)
+            self.add(win, art_y + art_rows - 1, art_x, "└" + "─" * (art_cols - 2) + "┘", _bp)
+            for _ry in range(art_y + 1, art_y + art_rows - 1):
+                self.add(win, _ry, art_x, "│", _bp)
+                self.add(win, _ry, art_x + art_cols - 1, "│", _bp)
         # spectrum silhouette under the disc
         sy = art_y + art_rows
         bars = max(8, w - 4)
@@ -2149,10 +2207,13 @@ class App:
         btn_y = by2 + bar_h
         total_bw = 9 + 2 + 16 + 2 + 9
         bx = max(0, (w - total_bw) // 2)
-        self.btn_prev = self.draw_button(win, bx, btn_y, 9, "<<", self.band_pair(1, btn_y, h))
+        self.btn_prev = self.draw_button(win, bx, btn_y, 9, "<<",
+                                         PAIR_SELECT if self.hover == ("prev",) else self.band_pair(1, btn_y, h))
         play_label = "❚❚ PAUSE" if playing else "▶ PLAY"
-        self.btn_play = self.draw_button(win, bx + 11, btn_y, 16, play_label, self.band_pair(2, btn_y, h))
-        self.btn_next = self.draw_button(win, bx + 29, btn_y, 9, ">>", self.band_pair(1, btn_y, h))
+        self.btn_play = self.draw_button(win, bx + 11, btn_y, 16, play_label,
+                                         PAIR_SELECT if self.hover == ("play",) else self.band_pair(2, btn_y, h))
+        self.btn_next = self.draw_button(win, bx + 29, btn_y, 9, ">>",
+                                         PAIR_SELECT if self.hover == ("next",) else self.band_pair(1, btn_y, h))
         # volume on the buttons row, right side
         vol = int(round(st.volume)) if self.engine and self.engine.started else int(self.conf.get("volume", 70))
         volf = max(0, min(16, vol * 16 // 100))
@@ -2201,13 +2262,21 @@ class App:
                 if dur:
                     self.add(win, yy2, w - 2 - len(dur), dur, curses.color_pair(PAIR_SELECT))
             else:
-                pair = curses.color_pair(self.band_pair(0, yy2, h)) if idx == cur_idx else \
+                pair = curses.color_pair(PAIR_ACCENT) if self.hover == ("queue", idx) else \
+                    curses.color_pair(self.band_pair(0, yy2, h)) if idx == cur_idx else \
                     curses.color_pair(PAIR_NORMAL)
                 self.add(win, yy2, 1, self.clip(text, avail), pair)
                 if dur:
                     self.add(win, yy2, w - 2 - len(dur), dur, curses.color_pair(PAIR_MUTED))
         msg = self.status_msg if time.monotonic() < self.status_until else ""
-        footer = (msg + "   " if msg else "") + self.t("hints")
+        hover_hint = ""
+        if self.hover:
+            _hints = {"exit": "hover_exit", "prev": "hover_prev", "play": "hover_play",
+                      "next": "hover_next", "disc": "hover_disc", "wave": "hover_wave",
+                      "progress": "hover_wave", "queue": "hover_queue"}
+            if self.hover[0] in _hints:
+                hover_hint = self.t(_hints[self.hover[0]])
+        footer = (msg + "   " if msg else (hover_hint + "   " if hover_hint else "")) + self.t("hints")
         self.add(win, h - 1, 2, self.clip(footer, w - 4),
                  curses.color_pair(self.band_pair(1, h - 1, h)))
 
@@ -2235,6 +2304,7 @@ class App:
             ("restore_session", self.t("restore_session"), "toggle", onoff(conf.get("restore_session"))),
             ("theme", self.t("theme"), "cycle", conf.get("theme", "catppuccin")),
             ("artwork", self.t("artwork"), "cycle", conf.get("artwork", "disc")),
+            ("spin_speed", self.t("spin"), "slider", f"{float(conf.get('spin_speed', 1.0)):.2f}x"),
             ("language", self.t("language"), "cycle", "Русский" if self.lang == "ru" else "English"),
             ("reset", self.t("reset"), "action", "⟲"),
             ("back", self.t("back"), "action", "↵"),
@@ -2600,6 +2670,10 @@ class App:
             if self.engine and self.engine.state.playlist_pos is not None:
                 self.queue_cursor = self.engine.state.playlist_pos
             self.focus = "queue"
+        elif key == ord(","):
+            self.angle -= math.pi / 12
+        elif key == ord("."):
+            self.angle += math.pi / 12
         return False
 
     def handle_mouse(self, win):
@@ -2625,9 +2699,43 @@ class App:
                 frac = max(0.0, min(1.0, (x - bx) / max(1, bw)))
                 self.engine.command("seek", frac * self.engine.state.duration, "absolute", timeout=2)
             return
+        if self.dragging and self.record_bbox:
+            rx, ry, rw, rh = self.record_bbox
+            if released:
+                total, moved = self.dragging["total"], self.dragging["moved"]
+                self.dragging = None
+                inside_now = rx <= x < rx + rw and ry <= y < ry + rh
+                if moved and self.conf.get("artwork") != "sphere" and self.engine \
+                        and self.engine.started and self.engine.state.duration:
+                    self.engine.seek(total / (2 * math.pi) * self.engine.state.duration)
+                elif not moved and inside_now and self.ensure_engine():
+                    self.engine.toggle_pause()
+                return
+            a = pointer_angle(x, y, rx + rw / 2.0, ry + rh / 2.0, rw / 2.0, rh / 2.0)
+            d = angle_delta(self.dragging["angle"], a)
+            self.dragging["angle"] = a
+            self.dragging["total"] += d
+            self.dragging["moved"] = True
+            if self.conf.get("artwork") == "sphere":
+                self.sphere_yaw += d * 2.0
+            else:
+                self.angle += d
+            return
 
         def inside(bbox):
             return bbox and bbox[0] <= x < bbox[0] + bbox[2] and bbox[1] <= y < bbox[1] + bbox[3]
+
+        self.hover = None
+        for _hk, _bbox in (("exit", self.exit_bbox), ("prev", self.btn_prev), ("play", self.btn_play),
+                           ("next", self.btn_next), ("disc", self.record_bbox),
+                           ("wave", self.waveform_bbox), ("progress", self.progress_bbox)):
+            if inside(_bbox):
+                self.hover = (_hk,)
+                break
+        if self.hover is None and self.queue_bbox and inside(self.queue_bbox):
+            _qi = self.queue_scroll + (y - self.queue_bbox[1] - 1)
+            if 0 <= _qi < len(self.display_queue()):
+                self.hover = ("queue", _qi)
 
         if pressed:
             if inside(self.exit_bbox):
@@ -2652,6 +2760,39 @@ class App:
                         self.engine.command("seek", frac * self.engine.state.duration,
                                             "absolute", timeout=2)
                     return
+        # wheel: seek over disc/waveform/progress, volume over the volume text
+        wheel_down = getattr(curses, "BUTTON5_PRESSED", 0) and (bstate & curses.BUTTON5_PRESSED)
+        wheel_up = getattr(curses, "BUTTON4_PRESSED", 0) and (bstate & curses.BUTTON4_PRESSED)
+        if wheel_down or wheel_up:
+            delta = 1 if wheel_down else -1
+            if inside(self.record_bbox) or inside(self.waveform_bbox) or inside(self.progress_bbox):
+                if self.ensure_engine():
+                    self.engine.seek(delta * 10)
+                return
+            if self.btn_next and y == self.btn_next[1] + 1 and x >= self.btn_next[0] + self.btn_next[2]:
+                self.conf["volume"] = max(0, min(130, int(self.conf.get("volume", 70)) - delta * 5))
+                save_config(self.conf)
+                if self.engine and self.engine.started:
+                    self.engine.set_volume(self.conf["volume"])
+                return
+        # right-click: disc cycles play mode, queue row removes that entry
+        if bstate & getattr(curses, "BUTTON3_PRESSED", 0):
+            if inside(self.record_bbox):
+                self.handle_player_key(ord("m"))
+                return
+            if self.queue_bbox and inside(self.queue_bbox):
+                idx = self.queue_scroll + (y - self.queue_bbox[1] - 1)
+                if self._mpd_playlist and 0 <= idx < len(self._mpd_playlist) \
+                        and self.engine and self.engine.started:
+                    self.queue_cursor = idx
+                    self.engine.command("playlist-remove", idx, timeout=3)
+                    self.refresh_playlist(force=True)
+                return
+        # middle-click disc: play/pause
+        if bstate & getattr(curses, "BUTTON2_PRESSED", 0) and inside(self.record_bbox):
+            if self.ensure_engine():
+                self.engine.toggle_pause()
+            return
         # queue panel: wheel, click select, double-click jump
         if self.queue_bbox and inside(self.queue_bbox):
             _bx, by, _bw, _bh = self.queue_bbox
@@ -2680,7 +2821,12 @@ class App:
                             self.play_entry(entry, context=None)
                             self.save_snapshot()
                 return
-        # disc is static artwork in 3.0.2: no drag/scrub interaction
+        # disc press starts a rotate/scrub drag (click without motion = pause)
+        if pressed and inside(self.record_bbox):
+            rx, ry, rw, rh = self.record_bbox
+            self.dragging = {"angle": pointer_angle(x, y, rx + rw / 2.0, ry + rh / 2.0, rw / 2.0, rh / 2.0),
+                             "total": 0.0, "moved": False}
+            return
 
     def run(self, win):
         self.setup_theme()
@@ -2703,7 +2849,10 @@ class App:
                 if self.screen == "player" and self.engine and self.engine.started:
                     st = self.engine.state
                     playing = not st.paused and st.file_loaded
-                    pass  # 3.0.2: artwork is static, no rotation
+                    if playing and not self.dragging:
+                        self.angle += dt * (2 * math.pi / 1.8) * float(self.conf.get("spin_speed", 1.0))
+                    if playing:
+                        self.sphere_yaw += dt * 0.5
                     self.process_jobs()
                     self.refresh_playlist()
                     self.check_watchdog()
@@ -2766,9 +2915,9 @@ class App:
                     break
         finally:
             self.save_snapshot()
+            self.viz.stop()
             if self.engine:
                 self.engine.stop()
-            self.viz.stop()
             if self._log_f:
                 try:
                     self._log_f.close()

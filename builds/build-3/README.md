@@ -3,9 +3,7 @@
 **ENG**
 
 Build-3 takes the build-2 engine/config/installer and replaces the
-player screen with a browse-mode TUI in the spirit of
-[mousiki](https://github.com/itzender5820/mousiki) (reimplemented in
-Python/curses, not a port of its C++ code):
+player screen with a browse-mode layout:
 
 - **Top row**: rotating **Braille disk artwork** (or an audio-reactive
   **Braille sphere**, toggle in settings/`artwork`), a metadata column
@@ -35,7 +33,7 @@ Python/curses, not a port of its C++ code):
   notifications, AppImage bootstrap installer and the per-distro
   Python installer.
 
-Deliberate differences from mousiki: Python+curses instead of C++;
+Deliberate differences from the reference: Python+curses instead of C++;
 mpv+yt-dlp engine instead of miniaudio native decoding (YouTube
 playlists keep mpv-internal playback); JSON config at the build-1/2
 path instead of TOML; lyrics are line-synced LRC only (no TTML
@@ -72,8 +70,7 @@ mouse: click/double-click items, drag record to scrub, click waveform to seek.
 **RU**
 
 Build-3 берёт движок/конфиг/установщик build-2 и заменяет экран плеера
-на browse-режим в духе [mousiki](https://github.com/itzender5820/mousiki)
-(перереализовано на Python/curses, не порт его C++ кода):
+на browse-режим:
 
 - **Верхний ряд**: вращающийся **Braille-диск** (или аудиореактивная
   **Braille-сфера**), колонка метаданных, **синхронные лирики**
@@ -96,14 +93,14 @@ Build-3 берёт движок/конфиг/установщик build-2 и з�
   `prefetch`/`gapless` по умолчанию off, AppImage-установщик и
   дистрибутивный python-установщик.
 
-Отличия от mousiki осознанные: Python/curses вместо C++; движок
+Отличия от референса осознанные: Python/curses вместо C++; движок
 mpv+yt-dlp вместо нативного miniaudio (YouTube-плейлисты играет сам
 mpv); JSON-конфиг по старому пути вместо TOML; лирики — только
 строчно-синхронные LRC (без TTML word-sync, модалки ретрая нет —
 `l` просто перекачивает); `a` в фокусе очереди добавляет весь
 отфильтрованный список вместо Bulk Add модалки; quickstart-кэша нет.
 
-Управление — как в mousiki (таблица выше в EN-секции и `?` внутри).
+Управление — таблица выше в EN-секции и `?` внутри.
 Установка: `./make_appimage.sh` + AppImage, или
 `python3 builds/build-3/install.py`.
 
