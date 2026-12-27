@@ -321,7 +321,11 @@ func (a *App) drawMini() {
 	// thick progress bar
 	displayPos := st.TimePos
 	if a.dragging != nil && a.dragging.Moved && a.conf.Artwork != "sphere" && a.dragging.Duration > 0 {
-		displayPos = a.dragging.StartPos + a.dragging.Total/(2*mathPi)*10.0
+		perTurn := a.conf.DragSeekSec
+		if perTurn <= 0 {
+			perTurn = 10
+		}
+		displayPos = a.dragging.StartPos + a.dragging.Total/(2*mathPi)*perTurn
 		if displayPos < 0 {
 			displayPos = 0
 		}
@@ -514,9 +518,12 @@ func (a *App) drawPlayer() {
 		artRows = artCols / 2
 	}
 	artX, artY := maxInt(0, (a.w-artCols)/2), topbarH
-	// top bar: exit button + status right
+	// top bar: exit + settings buttons + status right
 	exitText := "[q] " + a.t("quit_hint")
 	a.exitBBox = a.drawButton(0, 0, runeLen(exitText)+4, exitText, a.theme.accent, a.hover != nil && a.hover.Kind == "exit")
+	setText := "[*] " + a.t("settings_btn")
+	setX := a.exitBBox.X + a.exitBBox.W + 1
+	a.settingsBBox = a.drawButton(setX, 0, runeLen(setText)+4, setText, a.theme.muted, a.hover != nil && a.hover.Kind == "settings")
 	rightTop := fmt.Sprintf("%s: %s · %s: %s · viz %s", a.t("mode_word"), a.mode,
 		a.t("artwork_word"), a.conf.Artwork, vizSrc)
 	a.textMax(a.w-1-runeLen(rightTop), 0, rightTop, a.theme.muted, false, a.w/2)
@@ -565,7 +572,11 @@ func (a *App) drawPlayer() {
 	}
 	displayPos := st.TimePos
 	if a.dragging != nil && a.dragging.Moved && a.conf.Artwork != "sphere" && a.dragging.Duration > 0 {
-		displayPos = a.dragging.StartPos + a.dragging.Total/(2*mathPi)*10.0
+		perTurn := a.conf.DragSeekSec
+		if perTurn <= 0 {
+			perTurn = 10
+		}
+		displayPos = a.dragging.StartPos + a.dragging.Total/(2*mathPi)*perTurn
 		if displayPos < 0 {
 			displayPos = 0
 		}
@@ -644,7 +655,11 @@ func (a *App) drawPlayer() {
 		vol = int(st.Volume + 0.5)
 	}
 	volS := volumeBarStr(a.t("volume_bar"), vol)
-	a.text(maxInt(bx+totalBW+2, a.w-2-runeLen(volS)), btnY+1, volS, a.theme.fg, false)
+	vx := maxInt(bx+totalBW+2, a.w-2-runeLen(volS))
+	a.text(vx, btnY+1, volS, a.theme.fg, false)
+	barStart := vx + runeLen(a.t("volume_bar")) + 2 // after "VOLUME BAR ["
+	// volume bar is 16 chars wide inside brackets: [████████░░░░░░░░] 130%
+	a.volumeBBox = &bbox{X: barStart, Y: btnY + 1, W: 16, H: 1}
 	// queue panel (mpd playlist mirror), full width
 	py := btnY + buttonsH
 	bh := maxInt(4, a.h-footerH-py)
@@ -725,9 +740,9 @@ func (a *App) drawPlayer() {
 	if msg != "" {
 		footer = msg + "   " + footer
 	} else if a.hover != nil {
-		hints := map[string]string{"exit": "hover_exit", "prev": "hover_prev", "play": "hover_play",
+		hints := map[string]string{"exit": "hover_exit", "settings": "hover_settings", "prev": "hover_prev", "play": "hover_play",
 			"next": "hover_next", "disc": "hover_disc", "wave": "hover_wave",
-			"progress": "hover_wave", "queue": "hover_queue"}
+			"progress": "hover_wave", "queue": "hover_queue", "volume": "hover_volume"}
 		if k, ok := hints[a.hover.Kind]; ok {
 			footer = a.t(k) + "   " + footer
 		}
@@ -852,7 +867,7 @@ func (a *App) drawHelp() {
 		"d — remove from playlist      u / D — move queue item up/down",
 		"m — play mode cycle           x — mute      w — waveform smooth/raw",
 		"y — save stream locally       l — refresh current",
-		"s — settings                  t — console log   ? — this help",
+		"t — console log              ? — this help",
 		"mouse: click buttons, drag disc — scrub, click disc — pause",
 		"wheel over disc/waveform — seek, over volume — volume",
 		"right-click disc — mode, right-click queue row — remove",

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strings"
 	"syscall"
@@ -49,6 +50,8 @@ func (a *App) settingsRowsFor(conf *Config) []setRow {
 		{"disc_style", a.t("disc_style"), "cycle", conf.DiscStyle},
 		{"disc_scale", a.t("disc_scale"), "slider", fmt.Sprintf("%d%%", int(conf.DiscScale*100))},
 		{"spin_speed", a.t("spin"), "slider", fmt.Sprintf("%.2fx", conf.SpinSpeed)},
+		{"wheel_seek_sec", a.t("wheel_seek_sec"), "slider", fmt.Sprintf("%ds", int(conf.WheelSeekSec+0.5))},
+		{"drag_seek_sec", a.t("drag_seek_sec"), "slider", fmt.Sprintf("%ds", int(conf.DragSeekSec+0.5))},
 		{"grad_style", a.t("grad_style"), "cycle", conf.GradStyle},
 		{"border_style", a.t("border_style"), "cycle", conf.BorderStyle},
 		{"language", a.t("language"), "cycle", langName(a.lang)},
@@ -198,12 +201,28 @@ func (a *App) changeSetting(key string, delta int, conf *Config) {
 			conf.DiscScale = 1.0
 		}
 	case "spin_speed":
-		conf.SpinSpeed = math.Round((conf.SpinSpeed+float64(delta)*0.25)*100) / 100
+		conf.SpinSpeed = math.Round((conf.SpinSpeed+float64(delta)*0.05)*100) / 100
 		if conf.SpinSpeed < 0 {
 			conf.SpinSpeed = 0
 		}
 		if conf.SpinSpeed > 3 {
 			conf.SpinSpeed = 3
+		}
+	case "wheel_seek_sec":
+		conf.WheelSeekSec += float64(delta) * 5
+		if conf.WheelSeekSec < 1 {
+			conf.WheelSeekSec = 1
+		}
+		if conf.WheelSeekSec > 120 {
+			conf.WheelSeekSec = 120
+		}
+	case "drag_seek_sec":
+		conf.DragSeekSec += float64(delta) * 5
+		if conf.DragSeekSec < 1 {
+			conf.DragSeekSec = 1
+		}
+		if conf.DragSeekSec > 300 {
+			conf.DragSeekSec = 300
 		}
 	default:
 		a.cycleValue(key, delta, conf)
@@ -518,9 +537,6 @@ func (a *App) handlePlayerKey(ev *tcell.EventKey) bool {
 		a.setStatus("waveform: "+style, 3)
 	case 'y', 'Y':
 		a.saveStream()
-	case 's', 'S':
-		a.ensureEngine()
-		a.openSettings()
 	case 't':
 		a.showLog = true
 		a.logScroll = 0
@@ -558,6 +574,24 @@ func (a *App) bumpVolume(delta int) {
 	}
 }
 
+func (a *App) launchConfigApp() {
+	exe, err := os.Executable()
+	if err != nil || exe == "" {
+		exe = "plp"
+	}
+	cmd := exec.Command(exe, "--config")
+	cmd.Stdout = nil
+	cmd.Stderr = nil
+	cmd.Stdin = nil
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		a.setStatus("plp-config: "+err.Error(), 4)
+		return
+	}
+	_ = cmd.Process.Release()
+	a.setStatus("plp-config", 2)
+}
+
 func (a *App) playQueueCursor() {
 	if len(a.mpdPlaylist) > 0 && a.engine != nil && a.engine.started &&
 		a.queueCursor >= 0 && a.queueCursor < len(a.mpdPlaylist) {
@@ -589,8 +623,8 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		kind string
 		box  *bbox
 	}{
-		{"exit", a.exitBBox}, {"prev", a.btnPrev}, {"play", a.btnPlay}, {"next", a.btnNext},
-		{"disc", a.recordBBox}, {"wave", a.waveformBBox}, {"progress", a.progressBBox},
+		{"exit", a.exitBBox}, {"settings", a.settingsBBox}, {"prev", a.btnPrev}, {"play", a.btnPlay}, {"next", a.btnNext},
+		{"disc", a.recordBBox}, {"wave", a.waveformBBox}, {"progress", a.progressBBox}, {"volume", a.volumeBBox},
 	} {
 		if ht.box != nil && ht.box.contains(x, y) {
 			a.hover = &hoverTarget{Kind: ht.kind, Index: -1}
@@ -603,7 +637,7 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 			a.hover = &hoverTarget{Kind: "queue", Index: idx}
 		}
 	}
-	released := btns == 0 && (a.dragging != nil || a.waveDragging)
+	released := btns == 0 && (a.dragging != nil || a.waveDragging || a.volumeDragging)
 	pressed1 := btns&tcell.Button1 != 0
 	if btns&(tcell.Button1) != 0 || btns&(tcell.WheelUp|tcell.WheelDown) != 0 {
 		a.log(fmt.Sprintf("mouse x=%d y=%d btns=%d hover=%v", x, y, btns, a.hover != nil))
@@ -612,6 +646,7 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 	if a.waveDragging {
 		if released {
 			a.waveDragging = false
+			a.volumeDragging = false
 			a.seekBBox = nil
 			return
 		}
@@ -631,6 +666,26 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		}
 		return
 	}
+	// active volume drag
+	if a.volumeDragging && a.volumeBBox != nil {
+		if !released {
+			frac := float64(x-a.volumeBBox.X) / float64(maxInt(1, a.volumeBBox.W))
+			if frac < 0 {
+				frac = 0
+			}
+			if frac > 1 {
+				frac = 1
+			}
+			vol := int(frac*100 + 0.5)
+			a.conf.Volume = vol
+			if a.engine != nil {
+				a.engine.SetVolume(vol)
+			}
+		} else {
+			_ = a.conf.save()
+		}
+		return
+	}
 	// active disc drag
 	if a.dragging != nil && a.recordBBox != nil {
 		rb := a.recordBBox
@@ -639,8 +694,12 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 			a.dragging = nil
 			insideNow := rb.contains(x, y)
 			if drag.Moved && a.conf.Artwork != "sphere" && a.engine != nil && a.engine.started {
-				// one full manual turn = 10s of track (not the whole track)
-				target := drag.StartPos + drag.Total/(2*mathPi)*10.0
+				// one full manual turn = configurable seconds of track
+				perTurn := a.conf.DragSeekSec
+				if perTurn <= 0 {
+					perTurn = 10
+				}
+				target := drag.StartPos + drag.Total/(2*mathPi)*perTurn
 				if drag.Duration > 0 {
 					if target < 0 {
 						target = 0
@@ -678,9 +737,17 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 			delta = -1
 		}
 		hit := func(b *bbox) bool { return b != nil && b.contains(x, y) }
+		if hit(a.volumeBBox) {
+			a.bumpVolume(-delta * 5)
+			return
+		}
 		if hit(a.recordBBox) || hit(a.waveformBBox) || hit(a.progressBBox) {
 			if a.ensureEngine() {
-				a.engine.Seek(float64(delta * 10))
+				step := a.conf.WheelSeekSec
+				if step <= 0 {
+					step = 10
+				}
+				a.engine.Seek(float64(delta) * step)
 			}
 			return
 		}
@@ -734,6 +801,10 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		a.quitRequested = true
 		return
 	}
+	if a.settingsBBox != nil && a.settingsBBox.contains(x, y) {
+		a.launchConfigApp()
+		return
+	}
 	if a.btnPrev != nil && a.btnPrev.contains(x, y) {
 		a.doPrev()
 		return
@@ -746,6 +817,22 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 	}
 	if a.btnNext != nil && a.btnNext.contains(x, y) {
 		a.doNext()
+		return
+	}
+	if a.volumeBBox != nil && a.volumeBBox.contains(x, y) {
+		a.volumeDragging = true
+		frac := float64(x-a.volumeBBox.X) / float64(maxInt(1, a.volumeBBox.W))
+		if frac < 0 {
+			frac = 0
+		}
+		if frac > 1 {
+			frac = 1
+		}
+		vol := int(frac*100 + 0.5)
+		a.conf.Volume = vol
+		if a.engine != nil {
+			a.engine.SetVolume(vol)
+		}
 		return
 	}
 	for _, bbox := range []*bbox{a.waveformBBox, a.progressBBox} {

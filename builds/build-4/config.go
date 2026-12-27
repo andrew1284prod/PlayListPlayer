@@ -14,7 +14,7 @@ import (
 
 const (
 	BuildName = "build-4"
-	Version   = "4.2.3"
+	Version   = "4.2.4"
 	taglineGH = "https://github.com/andrew1284prod/PlayListPlayer"
 )
 
@@ -92,6 +92,8 @@ type Config struct {
 	BorderStyle        string   `json:"border_style"`
 	DiscStyle          string   `json:"disc_style"`
 	DiscScale          float64  `json:"disc_scale"`
+	WheelSeekSec       float64  `json:"wheel_seek_sec"`
+	DragSeekSec        float64  `json:"drag_seek_sec"`
 	extra              map[string]json.RawMessage
 }
 
@@ -117,9 +119,9 @@ func defaultConfig() Config {
 		Shuffle: true, Loop: true, Loudnorm: true, AllowNotifications: true,
 		WaveformSmooth: true, RestoreSession: true,
 		Theme: "catppuccin", VizStyle: "spectrum", Artwork: "disc",
-		SpinSpeed: 1.0, LocalMusicDirs: []string{"~/Music"}, MpvExtraArgs: []string{},
+		SpinSpeed: 0.35, LocalMusicDirs: []string{"~/Music"}, MpvExtraArgs: []string{},
 		GradStyle: "diagonal", AccentOverride: "auto", BorderStyle: "rounded",
-		DiscStyle: "classic", DiscScale: 1.0,
+		DiscStyle: "classic", DiscScale: 1.0, WheelSeekSec: 10, DragSeekSec: 10,
 		extra: map[string]json.RawMessage{},
 	}
 }
@@ -228,6 +230,18 @@ func loadConfig() Config {
 	}
 	if conf.SpinSpeed > 3 {
 		conf.SpinSpeed = 3
+	}
+	if conf.WheelSeekSec <= 0 {
+		conf.WheelSeekSec = 10
+	}
+	if conf.WheelSeekSec > 120 {
+		conf.WheelSeekSec = 120
+	}
+	if conf.DragSeekSec <= 0 {
+		conf.DragSeekSec = 10
+	}
+	if conf.DragSeekSec > 300 {
+		conf.DragSeekSec = 300
 	}
 	if len(conf.LocalMusicDirs) == 0 {
 		conf.LocalMusicDirs = []string{"~/Music"}
@@ -366,15 +380,26 @@ var themes = map[string]ThemeColors{
 func themeColors(name string) ThemeColors {
 	if name == "legacy" {
 		if c1, c2, ok := loadCustomColors(); ok {
-			return ThemeColors{Bg: c1, Fg: "#e8e8e8", Muted: "#9a9ab0", Accent: "#8ab4f8",
+			if c1 == "" {
+				c1 = "#11111b"
+			}
+			if c2 == "" {
+				c2 = "#89b4fa"
+			}
+			t := ThemeColors{Bg: c1, Fg: "#e8e8e8", Muted: "#9a9ab0", Accent: "#8ab4f8",
 				Accent2: c2, Warn: "#f9e2af", Record: c1, Label: c2}
+			t.RecordLight = mixHex(t.Record, "#ffffff", 0.50)
+			t.Bg2 = mixHex(t.Bg, t.Accent, 0.22)
+			return t
 		}
 	}
 	t, ok := themes[name]
 	if !ok {
 		t = themes["catppuccin"]
 	}
-	t.RecordLight = mixHex(t.Record, "#ffffff", 0.50)
+	if t.RecordLight == "" {
+		t.RecordLight = mixHex(t.Record, "#ffffff", 0.50)
+	}
 	if t.Bg2 == "" {
 		t.Bg2 = mixHex(t.Bg, t.Accent, 0.22)
 	}
@@ -382,8 +407,20 @@ func themeColors(name string) ThemeColors {
 }
 
 func parseHex(h string) (int, int, int) {
-	n, _ := strconv.ParseInt(h[1:], 16, 32)
-	return int((n >> 16) & 0xff), int((n >> 8) & 0xff), int(n & 0xff)
+	h = strings.TrimSpace(h)
+	if len(h) == 7 && h[0] == '#' {
+		n, err := strconv.ParseInt(h[1:], 16, 32)
+		if err == nil {
+			return int((n >> 16) & 0xff), int((n >> 8) & 0xff), int(n & 0xff)
+		}
+	}
+	if len(h) == 4 && h[0] == '#' {
+		r, _ := strconv.ParseInt(string(h[1])+string(h[1]), 16, 32)
+		g, _ := strconv.ParseInt(string(h[2])+string(h[2]), 16, 32)
+		b, _ := strconv.ParseInt(string(h[3])+string(h[3]), 16, 32)
+		return int(r), int(g), int(b)
+	}
+	return 180, 180, 180
 }
 
 func mixHex(h1, h2 string, f float64) string {
@@ -421,11 +458,13 @@ var stringsTable = map[string]map[string]string{
 		"meta_album": "album", "meta_type": "type", "meta_format": "format", "meta_size": "file size",
 		"meta_location": "location", "meta_bitrate": "bitrate",
 		"log_title": "CONSOLE LOG", "mode_word": "режим", "artwork_word": "арт", "quit_hint": "выход",
-		"hover_exit": "выход (клик)", "hover_prev": "предыдущий трек", "hover_play": "играть/пауза",
+		"hover_exit": "выход (клик)", "hover_settings": "открыть настройки (plp-config)", "hover_prev": "предыдущий трек", "hover_play": "играть/пауза",
 		"hover_next": "следующий трек", "hover_disc": "диск: drag — перемотка, клик — пауза, колесо — ±10s, ПКМ — режим",
-		"hover_wave": "прогресс: клик/драг — перемотка, колесо — ±10s", "hover_queue": "очередь: клик — выбор, даблклик — играть, ПКМ — убрать",
+		"hover_wave": "прогресс: клик/драг — перемотка, колесо — ±10s", "hover_queue": "очередь: клик — выбор, даблклик — играть, ПКМ — убрать", "hover_volume": "громкость: клик/драг/колесо",
 		"grad_style": "Градиент фона", "accent_override": "Акцент (поверх темы)", "border_style": "Стиль рамок",
 		"disc_style": "Стиль диска", "disc_scale": "Размер диска",
+		"wheel_seek_sec": "Прокрутка мышкой (сек за тик)", "drag_seek_sec": "Прокрут диска (сек за оборот)",
+		"settings_btn":  "настройки",
 		"cache_streams": "Кэшировать потоки YouTube",
 		"artwork":       "Артворк слева", "wave_smooth": "Waveform smooth", "restore_session": "Восстанавливать сессию",
 		"settings_save": "s — сохранить и выйти, Esc — отмена",
@@ -435,7 +474,7 @@ var stringsTable = map[string]map[string]string{
 		"now_playing": "Now playing", "paused": "Paused", "loading": "Loading",
 		"engine": "Engine", "viz": "Visualizer", "volume": "Volume",
 		"playlist": "Playlist", "track": "Track", "artist": "Artist", "album": "Album",
-		"hints":    "p pause  n/b next/prev  L/R ±5s  U/D queue  Enter play  s settings  t log  ? help  q quit",
+		"hints":    "p pause  n/b next/prev  L/R ±5s  U/D queue  Enter play  t log  ? help  q quit  (settings: plp-config)",
 		"settings": "Settings (build-4)", "back": "Back to player",
 		"url": "Playlist URL (YouTube or file)", "quality": "Audio quality",
 		"shuffle": "Shuffle", "loop": "Loop playlist",
@@ -453,11 +492,13 @@ var stringsTable = map[string]map[string]string{
 		"meta_album": "album", "meta_type": "type", "meta_format": "format", "meta_size": "file size",
 		"meta_location": "location", "meta_bitrate": "bitrate",
 		"log_title": "CONSOLE LOG", "mode_word": "mode", "artwork_word": "art", "quit_hint": "quit",
-		"hover_exit": "quit (click)", "hover_prev": "previous track", "hover_play": "play/pause",
+		"hover_exit": "quit (click)", "hover_settings": "open settings (plp-config)", "hover_prev": "previous track", "hover_play": "play/pause",
 		"hover_next": "next track", "hover_disc": "disc: drag — scrub, click — pause, wheel — ±10s, right-click — mode",
-		"hover_wave": "progress: click/drag — seek, wheel — ±10s", "hover_queue": "queue: click — select, double-click — play, right-click — remove",
+		"hover_wave": "progress: click/drag — seek, wheel — ±10s", "hover_queue": "queue: click — select, double-click — play, right-click — remove", "hover_volume": "volume: click/drag/wheel",
 		"grad_style": "Background gradient", "accent_override": "Accent override", "border_style": "Border style",
 		"disc_style": "Disc style", "disc_scale": "Disc size",
+		"wheel_seek_sec": "Mouse wheel seek (sec per tick)", "drag_seek_sec": "Disc drag seek (sec per turn)",
+		"settings_btn":  "settings",
 		"cache_streams": "Cache YouTube streams",
 		"artwork":       "Left artwork", "wave_smooth": "Waveform smooth", "restore_session": "Restore session",
 		"settings_save": "s — save & exit, Esc — cancel",
