@@ -25,7 +25,7 @@ import time
 import urllib.request
 
 BUILD_NAME = "build-3"
-VERSION = "3.0.0"
+VERSION = "3.0.1"
 APP_DIR = os.path.dirname(os.path.realpath(__file__))
 GITHUB_RAW = "https://github.com/andrew1284prod/PlayListPlayer/raw/refs/heads/main/builds/build-3/"
 CACHE_DIR = os.path.expanduser("~/.cache/playlistplayer")
@@ -236,7 +236,7 @@ STRINGS = {
         "volume_bar": "VOLUME BAR", "meta_name": "Name", "meta_artist": "Artist", "meta_year": "year",
         "meta_album": "album", "meta_type": "type", "meta_format": "format", "meta_size": "file size",
         "meta_location": "location", "meta_bitrate": "bitrate", "no_lyrics": "—",
-        "log_title": "CONSOLE LOG", "mode_word": "режим", "artwork_word": "арт",
+        "log_title": "CONSOLE LOG", "mode_word": "режим", "artwork_word": "арт", "quit_hint": "выход",
         "local_dirs": "Папки музыки (через запятую)", "cache_streams": "Кэшировать потоки YouTube",
         "lyrics_on": "Синхронные лирики (LRCLIB)", "artwork": "Артворк слева", "wave_smooth": "Waveform smooth",
         "restore_session": "Восстанавливать сессию", "settings_save": "s — сохранить и выйти, Esc — отмена",
@@ -266,7 +266,7 @@ STRINGS = {
         "volume_bar": "VOLUME BAR", "meta_name": "Name", "meta_artist": "Artist", "meta_year": "year",
         "meta_album": "album", "meta_type": "type", "meta_format": "format", "meta_size": "file size",
         "meta_location": "location", "meta_bitrate": "bitrate", "no_lyrics": "—",
-        "log_title": "CONSOLE LOG", "mode_word": "mode", "artwork_word": "art",
+        "log_title": "CONSOLE LOG", "mode_word": "mode", "artwork_word": "art", "quit_hint": "quit",
         "local_dirs": "Music folders (comma separated)", "cache_streams": "Cache YouTube streams",
         "lyrics_on": "Synced lyrics (LRCLIB)", "artwork": "Left artwork", "wave_smooth": "Waveform smooth",
         "restore_session": "Restore session", "settings_save": "s — save & exit, Esc — cancel",
@@ -850,6 +850,8 @@ def render_braille_disc(cols, rows, angle):
                         continue
                     ux, uy = nx * c + ny * s, -nx * s + ny * c
                     zone = _disc_zone(ux, uy)
+                    if zone == 3 and (gx + gy) % 2 == 0:
+                        zone = 0  # hatched label: rotation visible in glyphs too
                     if zone and zone != 6:
                         pattern |= BRAILLE_BITS[dy][dx]
                         if ZONE_PRIORITY[zone] > best_pri:
@@ -1290,6 +1292,10 @@ class App:
         self.smoothed = [0.0] * NBANDS
         self.peaks = [0.0] * NBANDS
         self.record_bbox = None
+        self.exit_bbox = None
+        self.quit_requested = False
+        self._grad_pairs = None
+        self._grad_steps = 10
         self.waveform_bbox = None
         self.list_bbox = None
         self.queue_bbox = None
@@ -1395,6 +1401,7 @@ class App:
         colors = theme_colors(theme_name or self.conf.get("theme", "catppuccin"))
         colors["record_light"] = _mix(colors["record"], "#ffffff", 0.38)
         colors["err"] = "#ff5252"
+        colors["bg2"] = colors.get("bg2") or _mix(colors["bg"], colors["accent"], 0.22)
         curses.start_color()
         try:
             curses.use_default_colors()
@@ -1411,6 +1418,21 @@ class App:
                     slots[name] = curses.COLOR_WHITE
             for pair, fg_name, bg_name in PAIR_DEFS:
                 curses.init_pair(pair, slots[fg_name], slots[bg_name])
+            try:
+                steps = 10
+                self._grad_steps = steps
+                self._grad_pairs = []
+                for s_i in range(steps):
+                    g_hex = _mix(colors["bg"], colors["bg2"], s_i / (steps - 1))
+                    slot = 32 + s_i
+                    curses.init_color(slot, *_rgb1000(g_hex))
+                    base = 32 + s_i * 3
+                    curses.init_pair(base, slots["fg"], slot)
+                    curses.init_pair(base + 1, slots["muted"], slot)
+                    curses.init_pair(base + 2, slots["accent"], slot)
+                    self._grad_pairs.append((base, base + 1, base + 2))
+            except Exception:
+                self._grad_pairs = [(PAIR_NORMAL, PAIR_MUTED, PAIR_ACCENT)] * 10
         else:
             fb = {"bg": curses.COLOR_BLACK, "fg": curses.COLOR_WHITE, "muted": curses.COLOR_WHITE,
                   "accent": curses.COLOR_CYAN, "accent2": curses.COLOR_MAGENTA, "warn": curses.COLOR_YELLOW,
@@ -1418,6 +1440,8 @@ class App:
                   "label": curses.COLOR_CYAN, "err": curses.COLOR_RED}
             for pair, fg_name, bg_name in PAIR_DEFS:
                 curses.init_pair(pair, fb[fg_name], fb[bg_name])
+            self._grad_steps = 10
+            self._grad_pairs = [(PAIR_NORMAL, PAIR_MUTED, PAIR_ACCENT)] * 10
 
     # ---- snapshot ----
     def snapshot_path(self):
@@ -1914,18 +1938,36 @@ class App:
                 (self.t("meta_location"), loc)]
         return rows
 
-    # ---- player screen ----
+    # ---- gradient helpers ----
+    def band_pair(self, kind, row, height):
+        if not self._grad_pairs:
+            return (PAIR_NORMAL, PAIR_MUTED, PAIR_ACCENT)[kind]
+        steps = len(self._grad_pairs)
+        idx = min(steps - 1, max(0, row * steps // max(1, height)))
+        return self._grad_pairs[idx][kind]
+
+    def draw_gradient(self, win, h, w):
+        if not self._grad_pairs:
+            return
+        steps = len(self._grad_pairs)
+        for y in range(h):
+            pair = self._grad_pairs[min(steps - 1, y * steps // max(1, h))][0]
+            self.add(win, y, 0, " " * w, curses.color_pair(pair))
+
+    # ---- player screen (build-3.0.1 centered layout) ----
     def draw_player(self, win):
         h, w = win.getmaxyx()
         win.erase()
+        self.draw_gradient(win, h, w)
         if self.engine_error:
             self.add(win, 2, 2, self.clip(self.engine_error, w - 4), curses.color_pair(PAIR_ERR) | curses.A_BOLD)
-            self.add(win, 4, 2, "s — settings, q — quit", curses.color_pair(PAIR_MUTED))
+            self.add(win, 4, 2, "s — settings, q — quit", curses.color_pair(self.band_pair(1, 4, h)))
             return
         if not self.engine or not self.engine.started:
             self.ensure_engine()
             if self.engine_error:
-                self.draw_player(win)
+                self.add(win, 2, 2, self.clip(self.engine_error, w - 4), curses.color_pair(PAIR_ERR) | curses.A_BOLD)
+                self.add(win, 4, 2, "s — settings, q — quit", curses.color_pair(self.band_pair(1, 4, h)))
                 return
         st = self.engine.state
         playing = bool(self.engine.started and not st.paused and st.file_loaded)
@@ -1935,51 +1977,35 @@ class App:
             alpha = 0.55 if target > self.smoothed[i] else 0.14
             self.smoothed[i] += (target - self.smoothed[i]) * alpha
             self.peaks[i] = max(target, self.peaks[i] * 0.97)
-        top_h = max(11, int(h * 0.36))
-        spectrum_h = 5
-        progress_h = 6
-        footer_h = 1
-        bottom_h = h - top_h - spectrum_h - progress_h - footer_h
-        if bottom_h < 6:
-            bottom_h = 6
-        # --- top-left artwork ---
-        disk_w = max(18, int(w * 0.26))
-        meta_w = max(20, int(w * 0.24))
-        art_cols, art_rows = disk_w - 2, top_h - 1
+        # layout allocation
+        footer_h, topbar_h = 1, 1
+        lyrics_h, spectrum_h, title_h, wave_h, controls_h = 3, 3, 2, 3, 1
+        panels_h = max(6, int(h * 0.24))
+        art_h = h - topbar_h - lyrics_h - spectrum_h - title_h - wave_h - controls_h - panels_h - footer_h
+        if art_h < 10:
+            art_h = 10
+            panels_h = max(4, h - topbar_h - art_h - lyrics_h - spectrum_h - title_h - wave_h - controls_h - footer_h)
+        art_cols = min(w - 8, art_h * 2)
+        art_rows = art_cols // 2
+        if art_rows > art_h:
+            art_rows, art_cols = art_h, art_h * 2
+        art_x, art_y = max(0, (w - art_cols) // 2), topbar_h
+        # top bar: exit top-left, mode/art/viz top-right
+        exit_text = f"[q] {self.t('quit_hint')}"
+        self.add(win, 0, 0, exit_text, curses.color_pair(self.band_pair(2, 0, h)) | curses.A_BOLD)
+        self.exit_bbox = (0, 0, len(exit_text), 1)
+        right_top = f"{self.t('mode_word')}: {self.mode} · {self.t('artwork_word')}: {self.conf.get('artwork')} · viz {viz_src}"
+        self.add(win, 0, max(0, w - 1 - len(right_top)), self.clip(right_top, w // 2),
+                 curses.color_pair(self.band_pair(1, 0, h)))
+        # hero artwork, centered and large
         if self.conf.get("artwork") == "sphere":
             rows = render_sphere(art_cols, art_rows, self.smoothed, self.sphere_yaw)
         else:
             rows = render_braille_disc(art_cols, art_rows, self.angle)
-        self.draw_braille_rows(win, 1, 0, rows)
-        self.record_bbox = (1, 0, art_cols, art_rows)
-        # --- metadata ---
-        mx = disk_w + 1
-        yy = 0
-        for label, val in self.current_meta():
-            if yy >= top_h:
-                break
-            self.add(win, yy, mx, f"{label}:", curses.color_pair(PAIR_MUTED))
-            self.add(win, yy, mx + 12, self.clip(val, max(0, meta_w - 13)), curses.color_pair(PAIR_NORMAL))
-            yy += 1
-        # --- lyrics ---
-        lx = mx + meta_w + 1
-        lw = w - lx - 1
-        if lw > 10:
-            if self.lyrics_lines:
-                idx = lyric_index(self.lyrics_lines, st.time_pos)
-                start = max(0, idx - 1)
-                for ri in range(top_h - 1):
-                    li = start + ri
-                    if li >= len(self.lyrics_lines):
-                        break
-                    tline = self.lyrics_lines[li][1]
-                    attr = curses.color_pair(PAIR_ACCENT) | curses.A_BOLD if li == idx else \
-                        curses.color_pair(PAIR_MUTED) if li < idx else curses.color_pair(PAIR_NORMAL)
-                    self.add(win, ri, lx, self.clip(tline, lw), attr)
-            else:
-                self.add(win, 0, lx, self.t("no_lyrics"), curses.color_pair(PAIR_MUTED))
-        # --- spectrum strip (bass center, mirrored) ---
-        sy = top_h
+        self.draw_braille_rows(win, art_x, art_y, rows)
+        self.record_bbox = (art_x, art_y, art_cols, art_rows)
+        # spectrum silhouette under the disc
+        sy = art_y + art_rows
         bars = max(8, w - 4)
         center = (bars - 1) / 2.0
         style = self.conf.get("viz_style", "spectrum")
@@ -1989,31 +2015,50 @@ class App:
                 bi = min(NBANDS - 1, int(dist * NBANDS))
                 lvl = self.smoothed[bi]
                 col_h = int(max(0.0, min(1.0, lvl)) * spectrum_h)
-                x = 2 + ci
                 for ri in range(spectrum_h):
-                    from_bottom = spectrum_h - 1 - ri
-                    if from_bottom < col_h:
-                        pair = PAIR_ACCENT if from_bottom < spectrum_h * 0.6 else \
-                            PAIR_ACCENT2 if from_bottom < spectrum_h * 0.85 else PAIR_WARN
-                        self.add(win, sy + ri, x, "█", curses.color_pair(pair))
-            else:
-                if ci % 2 == 1:
-                    continue
+                    if spectrum_h - 1 - ri < col_h:
+                        self.add(win, sy + ri, 2 + ci, "█",
+                                 curses.color_pair(self.band_pair(2, sy + ri, h)))
+            elif ci % 2 == 0:
                 bi = min(NBANDS - 1, int(ci * NBANDS / bars))
-                lvl = self.smoothed[bi]
-                col_h = int(max(0.0, min(1.0, lvl)) * spectrum_h)
-                x = 2 + ci
+                col_h = int(max(0.0, min(1.0, self.smoothed[bi])) * spectrum_h)
                 for ri in range(spectrum_h):
-                    from_bottom = spectrum_h - 1 - ri
-                    if from_bottom < col_h:
-                        if style == "segments" and from_bottom % 2 == 1 and from_bottom > 0:
-                            continue
-                        self.add(win, sy + ri, x, "█", curses.color_pair(PAIR_ACCENT))
-        # --- progress / waveform ---
-        py = sy + spectrum_h
-        self.add(win, py, 2, self.t("progress_bar"), curses.color_pair(PAIR_MUTED))
-        mode_s = f"{self.t('mode_word')}: {self.mode} | {self.t('artwork_word')}: {self.conf.get('artwork')}"
-        self.add(win, py, max(2, w - 2 - len(mode_s)), mode_s, curses.color_pair(PAIR_MUTED))
+                    fb = spectrum_h - 1 - ri
+                    if fb < col_h and not (style == "segments" and fb % 2 == 1 and fb > 0):
+                        self.add(win, sy + ri, 2 + ci, "█",
+                                 curses.color_pair(self.band_pair(2, sy + ri, h)))
+        # lyrics: prev / current / next, centered under the disc
+        ly = sy + spectrum_h
+        if self.lyrics_lines:
+            idx = lyric_index(self.lyrics_lines, st.time_pos)
+            for off, li in ((-1, idx - 1), (0, idx), (1, idx + 1)):
+                if 0 <= li < len(self.lyrics_lines):
+                    txt = self.clip(self.lyrics_lines[li][1], min(w - 8, 100))
+                    attr = curses.color_pair(self.band_pair(2, ly + off + 1, h)) | curses.A_BOLD if off == 0 else \
+                        curses.color_pair(self.band_pair(1, ly + off + 1, h)) if off < 0 else \
+                        curses.color_pair(self.band_pair(0, ly + off + 1, h))
+                    self.add(win, ly + off + 1, max(0, (w - len(txt)) // 2), txt, attr)
+        else:
+            txt = self.t("no_lyrics")
+            self.add(win, ly + 1, max(0, (w - len(txt)) // 2), txt,
+                     curses.color_pair(self.band_pair(1, ly + 1, h)))
+        # track name + artist/album/year above the progress bar
+        meta = self.current_meta()
+        title = meta[0][1] if meta else "—"
+        parts = []
+        for _lab, val in meta[1:4]:
+            if val and val != "-":
+                parts.append(val)
+        ty = ly + lyrics_h
+        txt = self.clip(title, w - 8)
+        self.add(win, ty, max(0, (w - len(txt)) // 2), txt,
+                 curses.color_pair(self.band_pair(2, ty, h)) | curses.A_BOLD)
+        sub = " • ".join(parts) if parts else "—"
+        txt = self.clip(sub, w - 8)
+        self.add(win, ty + 1, max(0, (w - len(txt)) // 2), txt,
+                 curses.color_pair(self.band_pair(1, ty + 1, h)))
+        # waveform progress
+        wy = ty + title_h
         ww = w - 4
         if self.waveform_raw:
             levels_wave = resample_waveform(self.waveform_raw, ww, bool(self.conf.get("waveform_smooth", True)))
@@ -2021,29 +2066,32 @@ class App:
             levels_wave = [0] * ww
         pos_frac = (st.time_pos / st.duration) if st.duration else 0.0
         for ci, lvl in enumerate(levels_wave):
-            pair = PAIR_ACCENT if ci / max(1, ww) <= pos_frac else PAIR_MUTED
+            played = ci / max(1, ww) <= pos_frac
             for ri, ch in enumerate(WAVEFORM_COLUMNS[max(0, min(5, lvl))]):
                 if ch != " ":
-                    self.add(win, py + 1 + ri, 2 + ci, ch, curses.color_pair(pair))
-        self.waveform_bbox = (2, py + 1, ww, 3)
-        # controls row
-        cy = py + 4
+                    pair = self.band_pair(2 if played else 1, wy + ri, h)
+                    self.add(win, wy + ri, 2 + ci, ch, curses.color_pair(pair))
+        self.waveform_bbox = (2, wy, ww, wave_h)
+        # controls row: times/search left, transport center, volume right
+        cy = wy + wave_h
         if self.search_active:
             left = f"{self.t('search_local')}: /{self.search_buffer}▌"
-            lattr = curses.color_pair(PAIR_ACCENT)
+            lattr = curses.color_pair(self.band_pair(2, cy, h))
         else:
             left = f"[{fmt_time(st.time_pos)}] [-] {fmt_time(st.duration)}"
-            lattr = curses.color_pair(PAIR_MUTED)
-        self.add(win, cy, 2, self.clip(left, 30), lattr)
+            lattr = curses.color_pair(self.band_pair(1, cy, h))
+        self.add(win, cy, 2, self.clip(left, 34), lattr)
         pause_txt = "❚❚ PAUSE" if playing else "▶ PLAY"
         ctl_x = max(2, w // 2 - 22)
-        self.add(win, cy, ctl_x, f"<<  {pause_txt}  >>", curses.color_pair(PAIR_ACCENT) | curses.A_BOLD)
+        self.add(win, cy, ctl_x, f"<<  {pause_txt}  >>",
+                 curses.color_pair(self.band_pair(2, cy, h)) | curses.A_BOLD)
         vol = int(round(st.volume)) if self.engine and self.engine.started else int(self.conf.get("volume", 70))
         volf = max(0, min(16, vol * 16 // 100))
         vol_s = f"{self.t('volume_bar')} [" + "█" * volf + "▒" * (16 - volf) + f"] {vol}%"
-        self.add(win, cy, max(ctl_x + 18, w - 2 - len(vol_s)), vol_s, curses.color_pair(PAIR_NORMAL))
-        # --- bottom panels ---
-        by = py + progress_h
+        self.add(win, cy, max(ctl_x + 18, w - 2 - len(vol_s)), vol_s,
+                 curses.color_pair(self.band_pair(0, cy, h)))
+        # bottom panels (list + queue)
+        by = cy + controls_h
         bh = max(4, h - footer_h - by)
         view = self.view_entries()
         self._view = view
@@ -2074,14 +2122,13 @@ class App:
             marker = "▶" if e.get("path") == cur_path else " "
             text = f"{marker} {idx + 1} {e.get('title') or e.get('path')}"
             yy2 = by + 1 + ri
-            x_text = 1
             avail = list_w - 4 - len(dur) - 1
             if idx == self.cursor and self.focus == "list":
                 self.add(win, yy2, 1, " " * (list_w - 2), curses.color_pair(PAIR_SELECT))
-                self.add(win, yy2, x_text, self.clip(text, avail), curses.color_pair(PAIR_SELECT))
+                self.add(win, yy2, 1, self.clip(text, avail), curses.color_pair(PAIR_SELECT))
                 self.add(win, yy2, list_w - 2 - len(dur), dur, curses.color_pair(PAIR_SELECT))
             else:
-                self.add(win, yy2, x_text, self.clip(text, avail), curses.color_pair(PAIR_NORMAL))
+                self.add(win, yy2, 1, self.clip(text, avail), curses.color_pair(PAIR_NORMAL))
                 self.add(win, yy2, list_w - 2 - len(dur), dur, curses.color_pair(PAIR_MUTED))
         qx = list_w + 1
         qw = w - qx - 1
@@ -2115,9 +2162,9 @@ class App:
                     self.add(win, yy2, qx + qw - 2 - len(dur), dur, curses.color_pair(PAIR_MUTED))
         msg = self.status_msg if time.monotonic() < self.status_until else ""
         footer = (msg + "   " if msg else "") + self.t("hints")
-        self.add(win, h - 1, 2, self.clip(footer, w - 4), curses.color_pair(PAIR_MUTED))
+        self.add(win, h - 1, 2, self.clip(footer, w - 4),
+                 curses.color_pair(self.band_pair(1, h - 1, h)))
 
-    # ---- settings (draft semantics: s saves, Esc/q cancels) ----
     def quality_label(self, fmt):
         for name, val in QUALITY_MAP.items():
             if val == fmt:
@@ -2564,26 +2611,68 @@ class App:
         return False
 
     def handle_mouse(self, win):
+        # NOTE: this curses build has no BUTTON1_DRAGGED/MOVED constants at
+        # all; drag is tracked by state (any non-release event while a drag
+        # is active counts as motion).
         try:
             _mid, x, y, _z, bstate = curses.getmouse()
         except Exception:
             return
+        if bstate & (curses.BUTTON1_PRESSED | curses.BUTTON1_RELEASED):
+            self.log(f"mouse x={x} y={y} state={bstate:o} drag={bool(self.dragging)} wave={self.wave_dragging}")
         now = time.monotonic()
-        # waveform seek (press or drag)
+        released = bool(bstate & curses.BUTTON1_RELEASED)
+        # active waveform drag first
+        if self.wave_dragging:
+            if released:
+                self.wave_dragging = False
+                return
+            if self.waveform_bbox and self.engine and self.engine.started and self.engine.state.duration:
+                bx, _by, bw, _bh = self.waveform_bbox
+                frac = max(0.0, min(1.0, (x - bx) / max(1, bw)))
+                self.engine.command("seek", frac * self.engine.state.duration, "absolute", timeout=2)
+            return
+        # active record drag next
+        if self.dragging and self.record_bbox:
+            rx, ry, rw, rh = self.record_bbox
+            cx, cy = rx + rw / 2.0, ry + rh / 2.0
+            crx, cry = rw / 2.0, rh / 2.0
+            if released:
+                total, moved = self.dragging["total"], self.dragging["moved"]
+                self.dragging = None
+                inside = rx <= x < rx + rw and ry <= y < ry + rh
+                if moved and self.conf.get("artwork") != "sphere" and self.engine \
+                        and self.engine.started and self.engine.state.duration:
+                    self.engine.seek(total / (2 * math.pi) * self.engine.state.duration)
+                elif not moved and inside and self.ensure_engine():
+                    self.engine.toggle_pause()
+                return
+            a = pointer_angle(x, y, cx, cy, crx, cry)
+            d = angle_delta(self.dragging["angle"], a)
+            self.dragging["angle"] = a
+            self.dragging["total"] += d
+            self.dragging["moved"] = True
+            if self.conf.get("artwork") == "sphere":
+                self.sphere_yaw += d * 2.0
+            else:
+                self.angle += d
+            return
+        # exit hotspot (top-left)
+        if self.exit_bbox:
+            bx, by, bw, bh = self.exit_bbox
+            if bx <= x < bx + bw and by <= y < by + bh and (bstate & curses.BUTTON1_PRESSED):
+                self.quit_requested = True
+                return
+        # waveform press starts a scrub drag
         if self.waveform_bbox:
             bx, by, bw, bh = self.waveform_bbox
-            if bx <= x < bx + bw and by <= y < by + bh:
-                if bstate & (curses.BUTTON1_PRESSED | curses.BUTTON1_DRAGGED) and self.engine and self.engine.started:
-                    st = self.engine.state
-                    if st.duration:
-                        frac = max(0.0, min(1.0, (x - bx) / max(1, bw)))
-                        self.engine.command("seek", frac * st.duration, "absolute", timeout=2)
-                    self.wave_dragging = True
-                    return
-                if bstate & curses.BUTTON1_RELEASED:
-                    self.wave_dragging = False
-                    return
-        # list / queue clicks
+            if bx <= x < bx + bw and by <= y < by + bh and (bstate & curses.BUTTON1_PRESSED):
+                self.wave_dragging = True
+                if self.engine and self.engine.started and self.engine.state.duration:
+                    frac = max(0.0, min(1.0, (x - bx) / max(1, bw)))
+                    self.engine.command("seek", frac * self.engine.state.duration, "absolute", timeout=2)
+                return
+        # list / queue clicks and wheel
         for bbox, which in ((self.list_bbox, "list"), (self.queue_bbox, "queue")):
             if not bbox:
                 continue
@@ -2625,34 +2714,13 @@ class App:
                             self.play_entry(entry, context=None)
                             self.save_snapshot()
                 return
-        # artwork drag / click
-        if not self.record_bbox:
-            return
-        rx, ry, rw, rh = self.record_bbox
-        cx, cy = rx + rw / 2.0, ry + rh / 2.0
-        crx, cry = rw / 2.0, rh / 2.0
-        inside = rx <= x < rx + rw and ry <= y < ry + rh
-        if bstate & curses.BUTTON1_PRESSED and inside:
-            self.dragging = {"angle": pointer_angle(x, y, cx, cy, crx, cry),
-                             "total": 0.0, "moved": False}
-        elif bstate & curses.BUTTON1_DRAGGED and self.dragging:
-            a = pointer_angle(x, y, cx, cy, crx, cry)
-            d = angle_delta(self.dragging["angle"], a)
-            self.dragging["angle"] = a
-            self.dragging["total"] += d
-            self.dragging["moved"] = True
-            if self.conf.get("artwork") == "sphere":
-                self.sphere_yaw += d * 2.0
-            else:
-                self.angle += d
-        elif bstate & curses.BUTTON1_RELEASED and self.dragging:
-            total, moved = self.dragging["total"], self.dragging["moved"]
-            self.dragging = None
-            if moved and self.conf.get("artwork") != "sphere" and self.engine \
-                    and self.engine.started and self.engine.state.duration:
-                self.engine.seek(total / (2 * math.pi) * self.engine.state.duration)
-            elif not moved and inside and self.ensure_engine():
-                self.engine.toggle_pause()
+        # record press starts a drag
+        if self.record_bbox and (bstate & curses.BUTTON1_PRESSED):
+            rx, ry, rw, rh = self.record_bbox
+            if rx <= x < rx + rw and ry <= y < ry + rh:
+                cx, cy = rx + rw / 2.0, ry + rh / 2.0
+                self.dragging = {"angle": pointer_angle(x, y, cx, cy, rw / 2.0, rh / 2.0),
+                                 "total": 0.0, "moved": False}
 
     def run(self, win):
         self.setup_theme()
@@ -2704,6 +2772,8 @@ class App:
                 if key == curses.KEY_MOUSE:
                     if self.screen == "player" and not self.show_help and not self.show_log:
                         self.handle_mouse(win)
+                        if self.quit_requested:
+                            break
                     continue
                 if h < 32 or w < 90:
                     if key in (ord("q"), 27):
