@@ -841,23 +841,84 @@ func (a *App) Run() {
 		a.draw()
 		select {
 		case ev := <-evCh:
-			switch e := ev.(type) {
-			case *tcell.EventResize:
-				screen.Sync()
-				a.w, a.h = screen.Size()
-			case *tcell.EventKey:
-				if a.handleKeyDispatch(e) {
-					return
+			// coalesce pure mouse-motion floods so fast movement doesn't backlog redraws.
+			// Keep clicks/wheel/press/release in order.
+			isWheel := func(m *tcell.EventMouse) bool {
+				b := m.Buttons()
+				return b&(tcell.WheelUp|tcell.WheelDown|tcell.WheelLeft|tcell.WheelRight) != 0
+			}
+			pendingMouse := (*tcell.EventMouse)(nil)
+			pendingResize := (*tcell.EventResize)(nil)
+			flushPending := func() bool {
+				if pendingResize != nil {
+					screen.Sync()
+					a.w, a.h = screen.Size()
+					pendingResize = nil
 				}
-			case *tcell.EventMouse:
-				if a.screenName == "settings" {
-					a.handleSettingsMouse(e)
-				} else if a.screenName == "player" && !a.showHelp && !a.showLog {
-					a.handleMouse(e)
-					if a.quitRequested {
-						return
+				if pendingMouse != nil {
+					if a.screenName == "settings" {
+						a.handleSettingsMouse(pendingMouse)
+					} else if a.screenName == "player" && !a.showHelp && !a.showLog {
+						a.handleMouse(pendingMouse)
+						if a.quitRequested {
+							return true
+						}
+					}
+					pendingMouse = nil
+				}
+				return false
+			}
+			handle := func(ev tcell.Event) bool {
+				switch e := ev.(type) {
+				case *tcell.EventResize:
+					pendingResize = e
+				case *tcell.EventKey:
+					if flushPending() {
+						return true
+					}
+					if a.handleKeyDispatch(e) {
+						return true
+					}
+				case *tcell.EventMouse:
+					b := e.Buttons()
+					pureHover := b == tcell.ButtonNone && a.lastMouseBtns == tcell.ButtonNone
+					dragMotion := b != tcell.ButtonNone && !isWheel(e) && a.lastMouseBtns == b
+					if pureHover || dragMotion {
+						// coalesce to latest; draw only final position
+						pendingMouse = e
+					} else {
+						// press/release/wheel: preserve order
+						if flushPending() {
+							return true
+						}
+						if a.screenName == "settings" {
+							a.handleSettingsMouse(e)
+						} else if a.screenName == "player" && !a.showHelp && !a.showLog {
+							a.handleMouse(e)
+							if a.quitRequested {
+								return true
+							}
+						}
 					}
 				}
+				return false
+			}
+			if handle(ev) {
+				return
+			}
+		drain:
+			for {
+				select {
+				case ev2 := <-evCh:
+					if handle(ev2) {
+						return
+					}
+				default:
+					break drain
+				}
+			}
+			if flushPending() {
+				return
 			}
 		case <-ticker.C:
 			now := time.Now()

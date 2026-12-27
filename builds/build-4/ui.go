@@ -79,6 +79,7 @@ type App struct {
 	hover         *hoverTarget
 	dragging      *discDrag
 	waveDragging  bool
+	lastMouseBtns tcell.ButtonMask
 	seekBBox      *bbox
 	btnPrev       *bbox
 	btnPlay       *bbox
