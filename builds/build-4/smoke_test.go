@@ -109,8 +109,8 @@ func TestWaveformFinalizeResample(t *testing.T) {
 }
 
 func TestDiscRotationAndSphere(t *testing.T) {
-	a := renderDisc(36, 18, 0)
-	b := renderDisc(36, 18, 1.1)
+	a := renderDisc(36, 18, 0, "classic")
+	b := renderDisc(36, 18, 1.1, "classic")
 	if len(a) != 18 {
 		t.Fatalf("disc rows = %d, want 18", len(a))
 	}

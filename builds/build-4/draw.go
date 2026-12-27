@@ -139,22 +139,33 @@ func (a *App) drawPanel(x, y, w, h int, title string, focused bool) {
 	if focused {
 		fg = a.theme.accent
 	}
-	topRunes := []rune("┌─ " + title + " ")
-	for len(topRunes) < w-1 {
-		topRunes = append(topRunes, '─')
+	if a.conf.BorderStyle == "minimal" {
+		a.text(x, y, title, fg, false)
+		for xx := x + runeLen(title) + 1; xx < x+w; xx++ {
+			a.cell(xx, y, '─', fg, false)
+		}
+		return
 	}
-	if len(topRunes) > w-1 {
-		topRunes = topRunes[:w-1]
+	tl, tr, bl, br, hh, vv := "┌", "┐", "└", "┘", "─", "│"
+	if a.conf.BorderStyle == "square" {
+		tl, tr, bl, br, hh, vv = "+", "+", "+", "+", "-", "|"
 	}
-	topRunes = append(topRunes, '┐')
-	for i, ch := range topRunes {
+	top := []rune(tl + hh + " " + title + " ")
+	for len(top) < w-1 {
+		top = append(top, []rune(hh)[0])
+	}
+	if len(top) > w-1 {
+		top = top[:w-1]
+	}
+	top = append(top, []rune(tr)[0])
+	for i, ch := range top {
 		a.cell(x+i, y, ch, fg, false)
 	}
 	for yy := y + 1; yy < y+h-1; yy++ {
-		a.cell(x, yy, '│', fg, false)
-		a.cell(x+w-1, yy, '│', fg, false)
+		a.cell(x, yy, []rune(vv)[0], fg, false)
+		a.cell(x+w-1, yy, []rune(vv)[0], fg, false)
 	}
-	bot := []rune("└" + strings.Repeat("─", maxInt(0, w-2)) + "┘")
+	bot := []rune(bl + strings.Repeat(hh, maxInt(0, w-2)) + br)
 	for i, ch := range bot {
 		a.cell(x+i, y+h-1, ch, fg, false)
 	}
@@ -466,7 +477,7 @@ func (a *App) drawPlayer() {
 		}
 	}
 	footerH, topbarH := 1, 3
-	lyricsH, titleH, waveH, barH, buttonsH := 3, 2, 3, 1, 3
+	lyricsH, titleH, waveH, barH, buttonsH := 6, 2, 3, 1, 3
 	dq0 := a.displayQueue()
 	panelsH := len(dq0) + 2
 	if panelsH < 6 {
@@ -488,6 +499,10 @@ func (a *App) drawPlayer() {
 	if artRows > artH {
 		artRows, artCols = artH, artH*2
 	}
+	if a.conf.DiscScale < 1.0 {
+		artCols = int(float64(artCols) * a.conf.DiscScale)
+		artRows = artCols / 2
+	}
 	artX, artY := maxInt(0, (a.w-artCols)/2), topbarH
 	// top bar: exit button + status right
 	exitText := "[q] " + a.t("quit_hint")
@@ -500,40 +515,86 @@ func (a *App) drawPlayer() {
 	if a.conf.Artwork == "sphere" {
 		rows = renderSphere(artCols, artRows, a.smoothed, a.sphereYaw)
 	} else {
-		rows = renderDisc(artCols, artRows, a.angle)
+		rows = renderDisc(artCols, artRows, a.angle, a.conf.DiscStyle)
 	}
 	a.drawArtRows(artX, artY, rows)
 	a.recordBBox = &bbox{X: artX, Y: artY, W: artCols, H: artRows}
-	if a.conf.Artwork == "disc" {
-		_tx := artX + (artCols-3)/2
-		_ty := artY + artRows/2
-		for i, ch := range []rune("PLP") {
-			a.cellBg(_tx+i, _ty, ch, a.theme.bgDark, a.theme.labelC, true)
-		}
-	}
 	// no hover border around the disc: it clipped the artwork edges
-	// lyrics centered (prev/cur/next)
+	// lyrics centered (prev/cur/next) with karaoke animation
 	ly := artY + artRows
 	if len(a.lyricsLines) > 0 {
 		idx := lyricIndex(a.lyricsLines, st.TimePos)
-		for _, pr := range [][2]int{{-1, idx - 1}, {0, idx}, {1, idx + 1}} {
-			off, li := pr[0], pr[1]
-			if li < 0 || li >= len(a.lyricsLines) {
-				continue
+		if a.conf.LyricsMode == "plain" {
+			for _, pr := range [][2]int{{-1, idx - 1}, {0, idx}, {1, idx + 1}} {
+				off, li := pr[0], pr[1]
+				if li < 0 || li >= len(a.lyricsLines) {
+					continue
+				}
+				fg := a.theme.fg
+				bold := false
+				if off == 0 {
+					fg = a.theme.accent
+					bold = true
+				} else if off < 0 {
+					fg = a.theme.muted
+				}
+				a.textCenter(ly+off+2, a.lyricsLines[li].Text, fg, bold, minInt(a.w-8, 100))
 			}
-			fg := a.theme.fg
-			bold := false
-			if off == 0 {
-				fg = a.theme.accent
-				bold = true
-			} else if off == -1 {
-				fg = a.theme.muted
+		} else {
+			frac := lyricSweep(a.lyricsLines, idx, st.TimePos)
+			glowFg := a.theme.accent
+			if int(time.Now().UnixMilli()/300)%2 == 1 {
+				glowFg = a.theme.accent2
 			}
-			a.textCenter(ly+off+1, a.lyricsLines[li].Text, fg, bold, minInt(a.w-8, 100))
+			for _, pr := range [][2]int{{-2, idx - 2}, {-1, idx - 1}, {0, idx}, {1, idx + 1}, {2, idx + 2}} {
+				off, li := pr[0], pr[1]
+				if li < 0 || li >= len(a.lyricsLines) {
+					continue
+				}
+				rowY := ly + off + 2
+				maxW := minInt(a.w-8, 100)
+				runes := []rune(a.lyricsLines[li].Text)
+				if len(runes) > maxW {
+					runes = append(runes[:maxW-1], '…')
+				}
+				x0 := (a.w - len(runes)) / 2
+				if x0 < 0 {
+					x0 = 0
+				}
+				if off == 0 {
+					for i, ch := range runes {
+						a.cell(x0+1+i, rowY, ch, a.theme.recordDark, false)
+					}
+					played := int(frac * float64(len(runes)))
+					for i, ch := range runes {
+						if i < played {
+							a.cell(x0+i, rowY, ch, glowFg, true)
+						} else {
+							a.cell(x0+i, rowY, ch, a.theme.fg, false)
+						}
+					}
+					for i := 0; i < len(runes); i++ {
+						ch, fg := '─', a.theme.muted
+						if i < played {
+							ch, fg = '━', glowFg
+						}
+						a.cell(x0+i, ly+3, ch, fg, false)
+					}
+				} else {
+					fg := a.theme.fg
+					if off < 0 {
+						fg = a.theme.muted
+					}
+					for i, ch := range runes {
+						a.cell(x0+i, rowY, ch, fg, false)
+					}
+				}
+			}
 		}
 	} else {
-		a.textCenter(ly+1, a.t("no_lyrics"), a.theme.muted, false, a.w-8)
+		a.textCenter(ly+2, a.t("no_lyrics"), a.theme.muted, false, a.w-8)
 	}
+
 	// title + artist above progress
 	meta := a.currentMeta()
 	title := "—"
@@ -743,15 +804,27 @@ func (a *App) drawSettings() {
 	if a.draft != nil {
 		conf = *a.draft
 	}
-	a.text(2, 0, a.t("settings"), a.theme.accent, true)
-	a.textMax(2, 1, a.t("settings_save")+"  ·  "+a.t("edit_hint"), a.theme.muted, false, a.w-4)
+	listW := a.w - 4
+	preview := a.w >= 120
+	if preview {
+		listW = a.w * 55 / 100
+	}
+	listX, listY := 2, 2
+	listH := a.h - 7
+	if listH < 6 {
+		listH = 6
+	}
+	a.drawPanel(listX, listY, listW, listH, a.t("settings"), true)
+	a.setListY = listY + 2
+	a.setListX = listX + 1
+	a.setListW = listW - 2
 	rows := a.settingsRowsFor(&conf)
 	if a.settingsIndex >= len(rows) {
 		a.settingsIndex = len(rows) - 1
 	}
-	y := 3
+	y := listY + 2
 	for i, row := range rows {
-		if y >= a.h-2 {
+		if y >= listY+listH-1 {
 			break
 		}
 		cur := "  "
@@ -764,22 +837,65 @@ func (a *App) drawSettings() {
 		}
 		line := cur + row.Label + ": " + value
 		if i == a.settingsIndex {
-			for xx := 1; xx < a.w-1; xx++ {
+			for xx := listX + 1; xx < listX+listW-1; xx++ {
 				a.cellBg(xx, y, ' ', a.theme.bgDark, a.theme.accent, false)
 			}
 			for j, ch := range []rune(line) {
-				if 1+j >= a.w-1 {
+				if listX+1+j >= listX+listW-1 {
 					break
 				}
-				a.cellBg(1+j, y, ch, a.theme.bgDark, a.theme.accent, false)
+				a.cellBg(listX+1+j, y, ch, a.theme.bgDark, a.theme.accent, false)
 			}
 		} else {
-			a.textMax(2, y, line, a.theme.fg, false, a.w-4)
+			a.textMax(listX+2, y, line, a.theme.fg, false, listW-4)
 		}
 		y++
 	}
+	if preview {
+		px := listX + listW + 2
+		pw := a.w - px - 2
+		a.drawPanel(px, listY, pw, listH, a.t("artwork"), false)
+		acols := pw - 6
+		arows := listH - 8
+		if arows > 16 {
+			arows = 16
+		}
+		if acols > arows*2 {
+			acols = arows * 2
+		}
+		if acols >= 6 && arows >= 3 {
+			ax := px + (pw-acols)/2
+			ay := listY + 2
+			var prows [][]ArtCell
+			if conf.Artwork == "sphere" {
+				prows = renderSphere(acols, arows, a.smoothed, 0.5)
+			} else {
+				prows = renderDisc(acols, arows, 0.7, conf.DiscStyle)
+			}
+			a.drawArtRows(ax, ay, prows)
+			infoY := ay + arows + 1
+			info1 := conf.Theme + " · " + conf.DiscStyle
+			a.text(px+(pw-runeLen(info1))/2, infoY, info1, a.theme.muted, false)
+			info2 := conf.GradStyle + " · " + conf.BorderStyle
+			a.text(px+(pw-runeLen(info2))/2, infoY+1, info2, a.theme.muted, false)
+		}
+	}
+	btnY := a.h - 4
+	saveLabel := "s " + a.t("saved")
+	cancelLabel := "Esc " + a.t("back")
+	sw := runeLen(saveLabel) + 4
+	cw := runeLen(cancelLabel) + 4
+	total := sw + 2 + cw
+	bx := (a.w - total) / 2
+	if bx < 0 {
+		bx = 0
+	}
+	a.setBtnSave = a.drawButton(bx, btnY, sw, saveLabel, a.theme.accent, a.hover != nil && a.hover.Kind == "set_save")
+	a.setBtnCancel = a.drawButton(bx+sw+2, btnY, cw, cancelLabel, a.theme.muted, a.hover != nil && a.hover.Kind == "set_cancel")
 	if a.statusMsg != "" && time.Now().Before(a.statusUntil) {
 		a.textMax(2, a.h-1, a.statusMsg, a.theme.accent2, false, a.w-4)
+	} else {
+		a.textMax(2, a.h-1, a.t("settings_save")+"  ·  "+a.t("edit_hint"), a.theme.muted, false, a.w-4)
 	}
 }
 

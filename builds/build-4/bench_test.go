@@ -4,13 +4,13 @@ import "testing"
 
 func BenchmarkDiscDirect(b *testing.B) {
 	for i := 0; i < b.N; i++ {
-		renderDiscDirect(48, 24, float64(i)*0.087)
+		renderDiscDirect(48, 24, float64(i)*0.087, "classic")
 	}
 }
 
 func BenchmarkDiscCached(b *testing.B) {
 	for i := 0; i < b.N; i++ {
-		renderDisc(48, 24, float64(i)*0.087)
+		renderDisc(48, 24, float64(i)*0.087, "classic")
 	}
 }
 

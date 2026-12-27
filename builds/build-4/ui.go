@@ -92,6 +92,11 @@ type App struct {
 	waveformBBox  *bbox
 	progressBBox  *bbox
 	queueBBox     *bbox
+	setBtnSave    *bbox
+	setBtnCancel  *bbox
+	setListY      int
+	setListX      int
+	setListW      int
 	settingsIndex int
 	draft         *Config
 	editingKey    string
@@ -195,8 +200,13 @@ func hexColor(h string) tcell.Color {
 	return tcell.NewRGBColor(int32(r), int32(g), int32(b))
 }
 
-func (a *App) setupTheme(name string) {
+func (a *App) setupTheme(name string) { a.setupThemeFor(name, a.conf.AccentOverride) }
+
+func (a *App) setupThemeFor(name string, override string) {
 	c := themeColors(name)
+	if ov, ok := accentOverrides[override]; ok {
+		c.Accent, c.Accent2 = ov[0], ov[1]
+	}
 	rt := resTheme{
 		c: c, fg: hexColor(c.Fg), muted: hexColor(c.Muted), accent: hexColor(c.Accent),
 		accent2: hexColor(c.Accent2), warn: hexColor(c.Warn), record: hexColor(c.Record),
@@ -222,11 +232,16 @@ func (a *App) setupTheme(name string) {
 }
 
 func (a *App) gradColor(x, y int) tcell.Color {
-	if len(a.theme.grad) == 0 {
+	if a.conf.GradStyle == "none" || len(a.theme.grad) == 0 {
 		return a.theme.bgDark
 	}
 	steps := len(a.theme.grad)
-	idx := (x + y) * steps / maxInt(1, a.w+a.h)
+	var idx int
+	if a.conf.GradStyle == "vertical" {
+		idx = y * steps / maxInt(1, a.h)
+	} else {
+		idx = (x + y) * steps / maxInt(1, a.w+a.h)
+	}
 	if idx >= steps {
 		idx = steps - 1
 	}

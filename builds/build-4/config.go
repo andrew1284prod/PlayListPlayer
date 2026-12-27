@@ -14,7 +14,7 @@ import (
 
 const (
 	BuildName = "build-4"
-	Version   = "4.1.1"
+	Version   = "4.2.0"
 	taglineGH = "https://github.com/andrew1284prod/PlayListPlayer"
 )
 
@@ -88,6 +88,12 @@ type Config struct {
 	SocketPath         string   `json:"socket_path"`
 	LocalMusicDirs     []string `json:"local_music_dirs"`
 	MpvExtraArgs       []string `json:"mpv_extra_args"`
+	GradStyle          string   `json:"grad_style"`
+	AccentOverride     string   `json:"accent_override"`
+	BorderStyle        string   `json:"border_style"`
+	DiscStyle          string   `json:"disc_style"`
+	LyricsMode         string   `json:"lyrics_mode"`
+	DiscScale          float64  `json:"disc_scale"`
 	extra              map[string]json.RawMessage
 }
 
@@ -114,11 +120,21 @@ func defaultConfig() Config {
 		LyricsEnabled: true, WaveformSmooth: true, RestoreSession: true,
 		Theme: "catppuccin", VizStyle: "spectrum", Artwork: "disc",
 		SpinSpeed: 1.0, LocalMusicDirs: []string{"~/Music"}, MpvExtraArgs: []string{},
+		GradStyle: "diagonal", AccentOverride: "auto", BorderStyle: "rounded",
+		DiscStyle: "classic", LyricsMode: "karaoke", DiscScale: 1.0,
 		extra: map[string]json.RawMessage{},
 	}
 }
 
 var themeNames = []string{"catppuccin", "matrix", "amber", "crimson", "ocean", "mono"}
+
+var accentOverrides = map[string][2]string{
+	"blue":   {"#89b4fa", "#f38ba8"},
+	"green":  {"#00e676", "#00b0ff"},
+	"pink":   {"#ff7eb6", "#ffd54f"},
+	"orange": {"#ffb300", "#ff7043"},
+	"purple": {"#b388ff", "#ff80ab"},
+}
 var vizStyles = []string{"spectrum", "bars", "segments"}
 var artworks = []string{"disc", "sphere"}
 
@@ -187,6 +203,30 @@ func loadConfig() Config {
 	}
 	if !contains(artworks, conf.Artwork) {
 		conf.Artwork = "disc"
+	}
+	if !contains([]string{"diagonal", "vertical", "none"}, conf.GradStyle) {
+		conf.GradStyle = "diagonal"
+	}
+	if !contains([]string{"auto", "blue", "green", "pink", "orange", "purple"}, conf.AccentOverride) {
+		conf.AccentOverride = "auto"
+	}
+	if !contains([]string{"rounded", "square", "minimal"}, conf.BorderStyle) {
+		conf.BorderStyle = "rounded"
+	}
+	if !contains([]string{"classic", "minimal", "rings"}, conf.DiscStyle) {
+		conf.DiscStyle = "classic"
+	}
+	if !contains([]string{"karaoke", "plain"}, conf.LyricsMode) {
+		conf.LyricsMode = "karaoke"
+	}
+	if conf.DiscScale == 0 {
+		conf.DiscScale = 1.0
+	}
+	if conf.DiscScale < 0.6 {
+		conf.DiscScale = 0.6
+	}
+	if conf.DiscScale > 1.0 {
+		conf.DiscScale = 1.0
 	}
 	if conf.SpinSpeed < 0 {
 		conf.SpinSpeed = 0
@@ -389,6 +429,8 @@ var stringsTable = map[string]map[string]string{
 		"hover_exit": "выход (клик)", "hover_prev": "предыдущий трек", "hover_play": "играть/пауза",
 		"hover_next": "следующий трек", "hover_disc": "диск: drag — перемотка, клик — пауза, колесо — ±10s, ПКМ — режим",
 		"hover_wave": "прогресс: клик/драг — перемотка, колесо — ±10s", "hover_queue": "очередь: клик — выбор, даблклик — играть, ПКМ — убрать",
+		"grad_style": "Градиент фона", "accent_override": "Акцент (поверх темы)", "border_style": "Стиль рамок",
+		"disc_style": "Стиль диска", "lyrics_mode": "Анимация лирики", "disc_scale": "Размер диска",
 		"cache_streams": "Кэшировать потоки YouTube", "lyrics_on": "Синхронные лирики (LRCLIB)",
 		"artwork": "Артворк слева", "wave_smooth": "Waveform smooth", "restore_session": "Восстанавливать сессию",
 		"settings_save": "s — сохранить и выйти, Esc — отмена",
@@ -420,6 +462,8 @@ var stringsTable = map[string]map[string]string{
 		"hover_exit": "quit (click)", "hover_prev": "previous track", "hover_play": "play/pause",
 		"hover_next": "next track", "hover_disc": "disc: drag — scrub, click — pause, wheel — ±10s, right-click — mode",
 		"hover_wave": "progress: click/drag — seek, wheel — ±10s", "hover_queue": "queue: click — select, double-click — play, right-click — remove",
+		"grad_style": "Background gradient", "accent_override": "Accent override", "border_style": "Border style",
+		"disc_style": "Disc style", "lyrics_mode": "Lyrics animation", "disc_scale": "Disc size",
 		"cache_streams": "Cache YouTube streams", "lyrics_on": "Synced lyrics (LRCLIB)",
 		"artwork": "Left artwork", "wave_smooth": "Waveform smooth", "restore_session": "Restore session",
 		"settings_save": "s — save & exit, Esc — cancel",

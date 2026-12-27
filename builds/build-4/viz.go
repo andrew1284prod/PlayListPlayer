@@ -607,6 +607,31 @@ func lyricIndex(lines []LyricLine, pos float64) int {
 	return idx
 }
 
+// lyricSweep returns 0..1 progress through line idx (for karaoke highlight).
+func lyricSweep(lines []LyricLine, idx int, pos float64) float64 {
+	if idx < 0 || idx >= len(lines) {
+		return 0
+	}
+	start := lines[idx].Time
+	end := start + 4.0
+	if idx+1 < len(lines) {
+		end = lines[idx+1].Time
+	} else if idx > 0 {
+		end = start + (start - lines[idx-1].Time)
+	}
+	if end <= start {
+		return 1
+	}
+	f := (pos - start) / (end - start)
+	if f < 0 {
+		return 0
+	}
+	if f > 1 {
+		return 1
+	}
+	return f
+}
+
 func cleanTitle(title string) string {
 	t := regexpSub(`\s*-\s*Topic\s*$`, "", title)
 	for i := 0; i < 3; i++ {

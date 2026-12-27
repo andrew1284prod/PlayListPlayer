@@ -46,8 +46,14 @@ func (a *App) settingsRowsFor(conf *Config) []setRow {
 		{"waveform_smooth", a.t("wave_smooth"), "toggle", onoff(conf.WaveformSmooth)},
 		{"restore_session", a.t("restore_session"), "toggle", onoff(conf.RestoreSession)},
 		{"theme", a.t("theme"), "cycle", conf.Theme},
+		{"accent_override", a.t("accent_override"), "cycle", conf.AccentOverride},
 		{"artwork", a.t("artwork"), "cycle", conf.Artwork},
+		{"disc_style", a.t("disc_style"), "cycle", conf.DiscStyle},
+		{"disc_scale", a.t("disc_scale"), "slider", fmt.Sprintf("%d%%", int(conf.DiscScale*100))},
 		{"spin_speed", a.t("spin"), "slider", fmt.Sprintf("%.2fx", conf.SpinSpeed)},
+		{"grad_style", a.t("grad_style"), "cycle", conf.GradStyle},
+		{"border_style", a.t("border_style"), "cycle", conf.BorderStyle},
+		{"lyrics_mode", a.t("lyrics_mode"), "cycle", conf.LyricsMode},
 		{"language", a.t("language"), "cycle", langName(a.lang)},
 		{"reset", a.t("reset"), "action", "⟲"},
 		{"back", a.t("back"), "action", "↵"},
@@ -94,6 +100,16 @@ func (a *App) applyRuntimeConf() {
 	}
 }
 
+func cycleList(cur string, list []string, delta int) string {
+	idx := 0
+	for i, v := range list {
+		if v == cur {
+			idx = i
+		}
+	}
+	return list[((idx+delta)%len(list)+len(list))%len(list)]
+}
+
 func (a *App) cycleValue(key string, delta int, conf *Config) {
 	switch key {
 	case "quality":
@@ -125,6 +141,18 @@ func (a *App) cycleValue(key string, delta int, conf *Config) {
 			}
 		}
 		conf.Artwork = artworks[(cur+delta+len(artworks))%len(artworks)]
+	case "accent_override":
+		conf.AccentOverride = cycleList(conf.AccentOverride,
+			[]string{"auto", "blue", "green", "pink", "orange", "purple"}, delta)
+		a.setupThemeFor(conf.Theme, conf.AccentOverride)
+	case "grad_style":
+		conf.GradStyle = cycleList(conf.GradStyle, []string{"diagonal", "vertical", "none"}, delta)
+	case "border_style":
+		conf.BorderStyle = cycleList(conf.BorderStyle, []string{"rounded", "square", "minimal"}, delta)
+	case "disc_style":
+		conf.DiscStyle = cycleList(conf.DiscStyle, []string{"classic", "minimal", "rings"}, delta)
+	case "lyrics_mode":
+		conf.LyricsMode = cycleList(conf.LyricsMode, []string{"karaoke", "plain"}, delta)
 	case "language":
 		langs := []string{"ru", "en"}
 		cur := 0
@@ -167,6 +195,14 @@ func (a *App) changeSetting(key string, delta int, conf *Config) {
 		}
 		if conf.Volume > 130 {
 			conf.Volume = 130
+		}
+	case "disc_scale":
+		conf.DiscScale = math.Round((conf.DiscScale+float64(delta)*0.1)*100) / 100
+		if conf.DiscScale < 0.6 {
+			conf.DiscScale = 0.6
+		}
+		if conf.DiscScale > 1.0 {
+			conf.DiscScale = 1.0
 		}
 	case "spin_speed":
 		conf.SpinSpeed = math.Round((conf.SpinSpeed+float64(delta)*0.25)*100) / 100
@@ -227,6 +263,56 @@ func (a *App) cancelSettings() {
 	a.lang = a.conf.Lang
 	a.setupTheme(a.conf.Theme)
 	a.screenName = "player"
+}
+
+func (a *App) handleSettingsMouse(ev *tcell.EventMouse) {
+	x, y := ev.Position()
+	btns := ev.Buttons()
+	a.hover = nil
+	if a.setBtnSave != nil && a.setBtnSave.contains(x, y) {
+		a.hover = &hoverTarget{Kind: "set_save", Index: -1}
+	} else if a.setBtnCancel != nil && a.setBtnCancel.contains(x, y) {
+		a.hover = &hoverTarget{Kind: "set_cancel", Index: -1}
+	}
+	if btns&(tcell.WheelUp|tcell.WheelDown) != 0 {
+		conf := a.conf
+		if a.draft != nil {
+			conf = *a.draft
+		}
+		n := len(a.settingsRowsFor(&conf))
+		if btns&tcell.WheelDown != 0 && a.settingsIndex < n-1 {
+			a.settingsIndex++
+		}
+		if btns&tcell.WheelUp != 0 && a.settingsIndex > 0 {
+			a.settingsIndex--
+		}
+		return
+	}
+	if btns&tcell.Button1 == 0 {
+		return
+	}
+	if a.setBtnSave != nil && a.setBtnSave.contains(x, y) {
+		a.saveAndExitSettings()
+		return
+	}
+	if a.setBtnCancel != nil && a.setBtnCancel.contains(x, y) {
+		a.cancelSettings()
+		return
+	}
+	if a.editingKey == "" && x >= a.setListX && x < a.setListX+a.setListW {
+		idx := y - a.setListY
+		conf := a.conf
+		if a.draft != nil {
+			conf = *a.draft
+		}
+		if idx >= 0 && idx < len(a.settingsRowsFor(&conf)) {
+			if idx == a.settingsIndex {
+				a.handleSettingsKey(tcell.NewEventKey(tcell.KeyEnter, '\r', tcell.ModNone))
+			} else {
+				a.settingsIndex = idx
+			}
+		}
+	}
 }
 
 func (a *App) handleSettingsKey(ev *tcell.EventKey) {
@@ -763,6 +849,8 @@ func (a *App) Run() {
 	}()
 	if a.screenName == "player" {
 		a.ensureEngine()
+	} else if a.draft == nil {
+		a.openSettings()
 	}
 	evCh := make(chan tcell.Event, 32)
 	go func() {
@@ -794,7 +882,9 @@ func (a *App) Run() {
 					return
 				}
 			case *tcell.EventMouse:
-				if a.screenName == "player" && !a.showHelp && !a.showLog {
+				if a.screenName == "settings" {
+					a.handleSettingsMouse(e)
+				} else if a.screenName == "player" && !a.showHelp && !a.showLog {
 					a.handleMouse(e)
 					if a.quitRequested {
 						return

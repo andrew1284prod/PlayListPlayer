@@ -1,9 +1,6 @@
 package main
 
-import (
-	"math"
-	"sync"
-)
+import "math"
 
 const (
 	zoneNone = iota
@@ -25,7 +22,9 @@ type ArtCell struct {
 	Zone int
 }
 
-func discZone(u, v float64) int {
+func discZone(u, v float64) int { return discZoneStyle(u, v, "classic") }
+
+func discZoneStyle(u, v float64, style string) int {
 	r := math.Hypot(u, v)
 	if r > 1.0 {
 		return zoneNone
@@ -56,41 +55,53 @@ func discZone(u, v float64) int {
 			return zoneMarker // rotating rim notch
 		}
 	}
-	if int(r*36)%2 == 0 {
+	switch style {
+	case "minimal":
 		return zoneDark
-	}
-	return zoneLight
-}
-
-var (
-	discSrcOnce sync.Once
-	discSrc     [][]byte
-)
-
-func discSource() [][]byte {
-	discSrcOnce.Do(func() {
-		n := 161
-		half := 80.0
-		discSrc = make([][]byte, n)
-		for j := 0; j < n; j++ {
-			v := (float64(j) - half) / half
-			row := make([]byte, n)
-			for i := 0; i < n; i++ {
-				row[i] = byte(discZone((float64(i)-half)/half, v))
-			}
-			discSrc[j] = row
+	case "rings":
+		if int(r*14)%2 == 0 {
+			return zoneDark
 		}
-	})
-	return discSrc
+		return zoneLight
+	default:
+		if int(r*36)%2 == 0 {
+			return zoneDark
+		}
+		return zoneLight
+	}
 }
+
+var discSrcs = map[string][][]byte{}
+
+func discSourceFor(style string) [][]byte {
+	if src, ok := discSrcs[style]; ok {
+		return src
+	}
+	n := 161
+	half := 80.0
+	src := make([][]byte, n)
+	for j := 0; j < n; j++ {
+		v := (float64(j) - half) / half
+		row := make([]byte, n)
+		for i := 0; i < n; i++ {
+			row[i] = byte(discZoneStyle((float64(i)-half)/half, v, style))
+		}
+		src[j] = row
+	}
+	discSrcs[style] = src
+	return src
+}
+
+func discSource() [][]byte { return discSourceFor("classic") }
 
 type discKey struct {
 	cols, rows, idx int
+	style           string
 }
 
 var discFrames = map[discKey][][]ArtCell{}
 
-func renderDisc(cols, rows int, angle float64) [][]ArtCell {
+func renderDisc(cols, rows int, angle float64, style string) [][]ArtCell {
 	if cols < 6 || rows < 3 {
 		return nil
 	}
@@ -98,11 +109,11 @@ func renderDisc(cols, rows int, angle float64) [][]ArtCell {
 	if idx < 0 {
 		idx += 72
 	}
-	key := discKey{cols, rows, idx}
+	key := discKey{cols, rows, idx, style}
 	if hit, ok := discFrames[key]; ok {
 		return hit
 	}
-	frame := renderDiscDirect(cols, rows, float64(idx)*2*math.Pi/72)
+	frame := renderDiscDirect(cols, rows, float64(idx)*2*math.Pi/72, style)
 	if len(discFrames) > 216 {
 		for k := range discFrames {
 			delete(discFrames, k)
@@ -113,13 +124,13 @@ func renderDisc(cols, rows int, angle float64) [][]ArtCell {
 	return frame
 }
 
-func renderDiscDirect(cols, rows int, angle float64) [][]ArtCell {
+func renderDiscDirect(cols, rows int, angle float64, style string) [][]ArtCell {
 	subW, subH := cols*2, rows*4
 	cx := (float64(subW) - 1) / 2.0
 	cy := (float64(subH) - 1) / 2.0
 	rad := math.Min(float64(subW), float64(subH))/2.0 - 0.5
 	c, s := math.Cos(angle), math.Sin(angle)
-	src := discSource()
+	src := discSourceFor(style)
 	out := make([][]ArtCell, rows)
 	for cellY := 0; cellY < rows; cellY++ {
 		row := make([]ArtCell, cols)
