@@ -16,6 +16,7 @@ import math
 import os
 import re
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -25,7 +26,7 @@ import time
 import urllib.request
 
 BUILD_NAME = "build-3"
-VERSION = "3.0.1"
+VERSION = "3.0.2"
 APP_DIR = os.path.dirname(os.path.realpath(__file__))
 GITHUB_RAW = "https://github.com/andrew1284prod/PlayListPlayer/raw/refs/heads/main/builds/build-3/"
 CACHE_DIR = os.path.expanduser("~/.cache/playlistplayer")
@@ -1333,6 +1334,12 @@ class App:
         self.context_index = 0
         self.current_entry = None
         self._view = []
+        self._mpd_playlist = []
+        self._pl_at = 0.0
+        self._pl_pos = None
+        self.btn_prev = self.btn_play = self.btn_next = None
+        self.progress_bbox = None
+        self._seek_bbox = None
         self.lyrics_lines = []
         self.lyrics_key = None
         self.waveform_raw = None
@@ -1556,9 +1563,12 @@ class App:
                 self.play_entry(entries[0], context=entries, context_index=0)
             return
         if kind == "m3u":
-            entries = parse_m3u(os.path.expanduser(val))
-            if entries:
-                self.play_entry(entries[0], context=entries, context_index=0)
+            # load the m3u itself so mpv owns the playlist (queue panel mirror)
+            entry = make_entry("ytplaylist", os.path.expanduser(val),
+                               title=os.path.splitext(os.path.basename(val))[0])
+            # parse titles for the fallback context, mpd playlist wins when loaded
+            parsed = parse_m3u(os.path.expanduser(val))
+            self.play_entry(entry, context=parsed or [entry], context_index=0)
             return
         entry = make_entry(kind, val, title=os.path.splitext(os.path.basename(val))[0]
                            if kind == "local" else val)
@@ -1724,7 +1734,6 @@ class App:
                 if path:
                     self.set_status(f"{self.t('saved_to')} {path}", 6)
                     self.log(f"saved stream: {path}")
-                    self.start_scan()
                 else:
                     self.set_status("yt-dlp download failed", 5)
                     self.log("stream save failed")
@@ -1938,6 +1947,52 @@ class App:
                 (self.t("meta_location"), loc)]
         return rows
 
+    # ---- mpd playlist mirror (queue panel) ----
+    def refresh_playlist(self, force=False):
+        if not self.engine or not self.engine.started:
+            return
+        now = time.monotonic()
+        pos = self.engine.state.playlist_pos
+        if not force and now - self._pl_at < 3.0 and pos == self._pl_pos:
+            return
+        self._pl_at = now
+        if pos != self._pl_pos:
+            self._pl_pos = pos
+            if pos is not None:
+                self.queue_cursor = pos
+        res = self.engine.command("get_property", "playlist", timeout=3)
+        entries = (res or {}).get("data") or []
+        if isinstance(entries, list):
+            out = []
+            for e in entries:
+                if not isinstance(e, dict):
+                    continue
+                fn = e.get("filename") or ""
+                title = e.get("title") or os.path.basename(fn) or fn
+                out.append({"kind": "mpd", "path": fn, "url": fn, "title": title,
+                            "artist": "", "duration": None, "id": str(e.get("id") or "")})
+            if out:
+                self._mpd_playlist = out
+
+    def display_queue(self):
+        if self._mpd_playlist:
+            return self._mpd_playlist
+        if self.queue:
+            return self.queue
+        if self.current_entry:
+            return [self.current_entry]
+        return []
+
+    def draw_button(self, win, x, y, w, label, pair):
+        border_pair = curses.color_pair(pair)
+        self.add(win, y, x, "┌" + "─" * (w - 2) + "┐", border_pair)
+        inner = self.clip(label, w - 2)
+        pad_l = max(0, (w - 2 - len(inner)) // 2)
+        self.add(win, y + 1, x, "│" + " " * pad_l + inner + " " * max(0, w - 2 - pad_l - len(inner)) + "│",
+                 border_pair)
+        self.add(win, y + 2, x, "└" + "─" * (w - 2) + "┘", border_pair)
+        return (x, y, w, 3)
+
     # ---- gradient helpers ----
     def band_pair(self, kind, row, height):
         if not self._grad_pairs:
@@ -1954,7 +2009,7 @@ class App:
             pair = self._grad_pairs[min(steps - 1, y * steps // max(1, h))][0]
             self.add(win, y, 0, " " * w, curses.color_pair(pair))
 
-    # ---- player screen (build-3.0.1 centered layout) ----
+    # ---- player screen (build-3.0.2: static disc, outlined buttons, mpd queue) ----
     def draw_player(self, win):
         h, w = win.getmaxyx()
         win.erase()
@@ -1977,31 +2032,31 @@ class App:
             alpha = 0.55 if target > self.smoothed[i] else 0.14
             self.smoothed[i] += (target - self.smoothed[i]) * alpha
             self.peaks[i] = max(target, self.peaks[i] * 0.97)
-        # layout allocation
-        footer_h, topbar_h = 1, 1
-        lyrics_h, spectrum_h, title_h, wave_h, controls_h = 3, 3, 2, 3, 1
+        footer_h, topbar_h = 1, 3
+        lyrics_h, spectrum_h, title_h, wave_h, bar_h, buttons_h = 3, 3, 2, 3, 1, 3
         panels_h = max(6, int(h * 0.24))
-        art_h = h - topbar_h - lyrics_h - spectrum_h - title_h - wave_h - controls_h - panels_h - footer_h
+        art_h = (h - topbar_h - lyrics_h - spectrum_h - title_h - wave_h - bar_h
+                 - buttons_h - panels_h - footer_h)
         if art_h < 10:
             art_h = 10
-            panels_h = max(4, h - topbar_h - art_h - lyrics_h - spectrum_h - title_h - wave_h - controls_h - footer_h)
+            panels_h = max(4, h - topbar_h - art_h - lyrics_h - spectrum_h - title_h
+                           - wave_h - bar_h - buttons_h - footer_h)
         art_cols = min(w - 8, art_h * 2)
         art_rows = art_cols // 2
         if art_rows > art_h:
             art_rows, art_cols = art_h, art_h * 2
         art_x, art_y = max(0, (w - art_cols) // 2), topbar_h
-        # top bar: exit top-left, mode/art/viz top-right
+        # exit button (outlined, top-left) + status top-right
         exit_text = f"[q] {self.t('quit_hint')}"
-        self.add(win, 0, 0, exit_text, curses.color_pair(self.band_pair(2, 0, h)) | curses.A_BOLD)
-        self.exit_bbox = (0, 0, len(exit_text), 1)
+        self.exit_bbox = self.draw_button(win, 0, 0, len(exit_text) + 4, exit_text, self.band_pair(2, 0, h))
         right_top = f"{self.t('mode_word')}: {self.mode} · {self.t('artwork_word')}: {self.conf.get('artwork')} · viz {viz_src}"
         self.add(win, 0, max(0, w - 1 - len(right_top)), self.clip(right_top, w // 2),
                  curses.color_pair(self.band_pair(1, 0, h)))
-        # hero artwork, centered and large
+        # static hero artwork, centered
         if self.conf.get("artwork") == "sphere":
-            rows = render_sphere(art_cols, art_rows, self.smoothed, self.sphere_yaw)
+            rows = render_sphere(art_cols, art_rows, self.smoothed, 0.5)
         else:
-            rows = render_braille_disc(art_cols, art_rows, self.angle)
+            rows = render_braille_disc(art_cols, art_rows, 0.7)
         self.draw_braille_rows(win, art_x, art_y, rows)
         self.record_bbox = (art_x, art_y, art_cols, art_rows)
         # spectrum silhouette under the disc
@@ -2013,8 +2068,7 @@ class App:
             if style == "spectrum":
                 dist = abs(ci - center) / max(1.0, center)
                 bi = min(NBANDS - 1, int(dist * NBANDS))
-                lvl = self.smoothed[bi]
-                col_h = int(max(0.0, min(1.0, lvl)) * spectrum_h)
+                col_h = int(max(0.0, min(1.0, self.smoothed[bi])) * spectrum_h)
                 for ri in range(spectrum_h):
                     if spectrum_h - 1 - ri < col_h:
                         self.add(win, sy + ri, 2 + ci, "█",
@@ -2027,7 +2081,7 @@ class App:
                     if fb < col_h and not (style == "segments" and fb % 2 == 1 and fb > 0):
                         self.add(win, sy + ri, 2 + ci, "█",
                                  curses.color_pair(self.band_pair(2, sy + ri, h)))
-        # lyrics: prev / current / next, centered under the disc
+        # lyrics prev/current/next centered
         ly = sy + spectrum_h
         if self.lyrics_lines:
             idx = lyric_index(self.lyrics_lines, st.time_pos)
@@ -2042,13 +2096,10 @@ class App:
             txt = self.t("no_lyrics")
             self.add(win, ly + 1, max(0, (w - len(txt)) // 2), txt,
                      curses.color_pair(self.band_pair(1, ly + 1, h)))
-        # track name + artist/album/year above the progress bar
+        # track name + artist above the progress bar
         meta = self.current_meta()
         title = meta[0][1] if meta else "—"
-        parts = []
-        for _lab, val in meta[1:4]:
-            if val and val != "-":
-                parts.append(val)
+        parts = [val for _lab, val in meta[1:4] if val and val != "-"]
         ty = ly + lyrics_h
         txt = self.clip(title, w - 8)
         self.add(win, ty, max(0, (w - len(txt)) // 2), txt,
@@ -2057,7 +2108,7 @@ class App:
         txt = self.clip(sub, w - 8)
         self.add(win, ty + 1, max(0, (w - len(txt)) // 2), txt,
                  curses.color_pair(self.band_pair(1, ty + 1, h)))
-        # waveform progress
+        # waveform (3 rows)
         wy = ty + title_h
         ww = w - 4
         if self.waveform_raw:
@@ -2072,94 +2123,84 @@ class App:
                     pair = self.band_pair(2 if played else 1, wy + ri, h)
                     self.add(win, wy + ri, 2 + ci, ch, curses.color_pair(pair))
         self.waveform_bbox = (2, wy, ww, wave_h)
-        # controls row: times/search left, transport center, volume right
-        cy = wy + wave_h
-        if self.search_active:
-            left = f"{self.t('search_local')}: /{self.search_buffer}▌"
-            lattr = curses.color_pair(self.band_pair(2, cy, h))
-        else:
-            left = f"[{fmt_time(st.time_pos)}] [-] {fmt_time(st.duration)}"
-            lattr = curses.color_pair(self.band_pair(1, cy, h))
-        self.add(win, cy, 2, self.clip(left, 34), lattr)
-        pause_txt = "❚❚ PAUSE" if playing else "▶ PLAY"
-        ctl_x = max(2, w // 2 - 22)
-        self.add(win, cy, ctl_x, f"<<  {pause_txt}  >>",
-                 curses.color_pair(self.band_pair(2, cy, h)) | curses.A_BOLD)
+        # thick progress bar with times at both ends
+        by2 = wy + wave_h
+        t_left = f"[{fmt_time(st.time_pos)}]"
+        t_right = fmt_time(st.duration)
+        self.add(win, by2, 2, t_left, curses.color_pair(self.band_pair(2, by2, h)) | curses.A_BOLD)
+        bar_x = 2 + len(t_left) + 1
+        bar_w = max(10, w - bar_x - len(t_right) - 3)
+        head_i = max(0, min(bar_w - 1, int(pos_frac * bar_w)))
+        for ci in range(bar_w):
+            if ci == head_i:
+                self.add(win, by2, bar_x + ci, "◆", curses.color_pair(self.band_pair(2, by2, h)) | curses.A_BOLD)
+            elif ci < head_i:
+                self.add(win, by2, bar_x + ci, "█", curses.color_pair(self.band_pair(2, by2, h)))
+            else:
+                self.add(win, by2, bar_x + ci, "▒", curses.color_pair(self.band_pair(1, by2, h)))
+        self.progress_bbox = (bar_x, by2, bar_w, 1)
+        self.add(win, by2, bar_x + bar_w + 1, t_right, curses.color_pair(self.band_pair(1, by2, h)))
+        # outlined transport buttons (clickable)
+        btn_y = by2 + bar_h
+        total_bw = 9 + 2 + 16 + 2 + 9
+        bx = max(0, (w - total_bw) // 2)
+        self.btn_prev = self.draw_button(win, bx, btn_y, 9, "<<", self.band_pair(1, btn_y, h))
+        play_label = "❚❚ PAUSE" if playing else "▶ PLAY"
+        self.btn_play = self.draw_button(win, bx + 11, btn_y, 16, play_label, self.band_pair(2, btn_y, h))
+        self.btn_next = self.draw_button(win, bx + 29, btn_y, 9, ">>", self.band_pair(1, btn_y, h))
+        # volume on the buttons row, right side
         vol = int(round(st.volume)) if self.engine and self.engine.started else int(self.conf.get("volume", 70))
         volf = max(0, min(16, vol * 16 // 100))
         vol_s = f"{self.t('volume_bar')} [" + "█" * volf + "▒" * (16 - volf) + f"] {vol}%"
-        self.add(win, cy, max(ctl_x + 18, w - 2 - len(vol_s)), vol_s,
-                 curses.color_pair(self.band_pair(0, cy, h)))
-        # bottom panels (list + queue)
-        by = cy + controls_h
-        bh = max(4, h - footer_h - by)
-        view = self.view_entries()
-        self._view = view
-        if self.cursor >= len(view):
-            self.cursor = max(0, len(view) - 1)
-        list_title = self.t("local_files") + f" [{len(view)}]"
-        if not self.scan_done:
-            list_title += " " + self.t("syncing")
-        if self.search_query:
-            list_title += f" /{self.search_query}"
-        if self.folder_filter:
-            list_title += f" [{os.path.basename(self.folder_filter)}]"
-        list_w = int(w * 0.58)
-        self.draw_panel(win, 0, by, list_w, bh, list_title, self.focus == "list")
-        self.list_bbox = (0, by, list_w, bh)
-        inner_h = bh - 2
-        if self.cursor < self.list_scroll:
-            self.list_scroll = self.cursor
-        if inner_h > 0 and self.cursor >= self.list_scroll + inner_h:
-            self.list_scroll = self.cursor - inner_h + 1
-        cur_path = (self.current_entry or {}).get("path", "")
-        for ri in range(inner_h):
-            idx = self.list_scroll + ri
-            if idx >= len(view):
-                break
-            e = view[idx]
-            dur = fmt_time(e.get("duration")) if e.get("duration") is not None else "--:--"
-            marker = "▶" if e.get("path") == cur_path else " "
-            text = f"{marker} {idx + 1} {e.get('title') or e.get('path')}"
-            yy2 = by + 1 + ri
-            avail = list_w - 4 - len(dur) - 1
-            if idx == self.cursor and self.focus == "list":
-                self.add(win, yy2, 1, " " * (list_w - 2), curses.color_pair(PAIR_SELECT))
-                self.add(win, yy2, 1, self.clip(text, avail), curses.color_pair(PAIR_SELECT))
-                self.add(win, yy2, list_w - 2 - len(dur), dur, curses.color_pair(PAIR_SELECT))
-            else:
-                self.add(win, yy2, 1, self.clip(text, avail), curses.color_pair(PAIR_NORMAL))
-                self.add(win, yy2, list_w - 2 - len(dur), dur, curses.color_pair(PAIR_MUTED))
-        qx = list_w + 1
-        qw = w - qx - 1
-        if qw >= 16:
-            self.draw_panel(win, qx, by, qw, bh, self.t("queue"), self.focus == "queue")
-            self.queue_bbox = (qx, by, qw, bh)
-            if self.queue_cursor >= len(self.queue):
-                self.queue_cursor = max(0, len(self.queue) - 1)
-            if self.queue_cursor < self.queue_scroll:
-                self.queue_scroll = self.queue_cursor
-            if inner_h > 0 and self.queue_cursor >= self.queue_scroll + inner_h:
-                self.queue_scroll = self.queue_cursor - inner_h + 1
-            if not self.queue:
-                self.add(win, by + 1, qx + 2, self.clip(self.t("queue_empty"), qw - 4),
-                         curses.color_pair(PAIR_MUTED))
-            for ri in range(inner_h):
-                idx = self.queue_scroll + ri
-                if idx >= len(self.queue):
+        self.add(win, btn_y + 1, max(bx + total_bw + 2, w - 2 - len(vol_s)), vol_s,
+                 curses.color_pair(self.band_pair(0, btn_y + 1, h)))
+        # playlist queue panel (mpv playlist mirror), full width
+        py = btn_y + buttons_h
+        bh = max(4, h - footer_h - py)
+        dq = self.display_queue()
+        self._view = dq
+        cur_idx = st.playlist_pos if (self._mpd_playlist and st.playlist_pos is not None) else -1
+        if cur_idx < 0 and dq:
+            cur_path = (self.current_entry or {}).get("path", "")
+            for i, e in enumerate(dq):
+                if e.get("path") == cur_path:
+                    cur_idx = i
                     break
-                e = self.queue[idx]
-                dur = fmt_time(e.get("duration")) if e.get("duration") is not None else "--:--"
-                text = f"{idx + 1} {e.get('title') or e.get('path')}"
-                yy2 = by + 1 + ri
-                avail = qw - 4 - len(dur) - 1
-                if idx == self.queue_cursor and self.focus == "queue":
-                    self.add(win, yy2, qx + 1, " " * (qw - 2), curses.color_pair(PAIR_SELECT))
-                    self.add(win, yy2, qx + 1, self.clip(text, avail), curses.color_pair(PAIR_SELECT))
-                    self.add(win, yy2, qx + qw - 2 - len(dur), dur, curses.color_pair(PAIR_SELECT))
-                else:
-                    self.add(win, yy2, qx + 1, self.clip(text, avail), curses.color_pair(PAIR_NORMAL))
-                    self.add(win, yy2, qx + qw - 2 - len(dur), dur, curses.color_pair(PAIR_MUTED))
+        if self.queue_cursor >= len(dq):
+            self.queue_cursor = max(0, len(dq) - 1)
+        qtitle = f"{self.t('queue')} · mpv [{len(dq)}]"
+        self.draw_panel(win, 0, py, w, bh, qtitle, True)
+        self.queue_bbox = (0, py, w, bh)
+        self.list_bbox = None
+        inner_h = bh - 2
+        if self.queue_cursor < self.queue_scroll:
+            self.queue_scroll = self.queue_cursor
+        if inner_h > 0 and self.queue_cursor >= self.queue_scroll + inner_h:
+            self.queue_scroll = self.queue_cursor - inner_h + 1
+        if not dq:
+            self.add(win, py + 1, 2, self.clip(self.t("queue_empty"), w - 4),
+                     curses.color_pair(PAIR_MUTED))
+        for ri in range(inner_h):
+            idx = self.queue_scroll + ri
+            if idx >= len(dq):
+                break
+            e = dq[idx]
+            dur = fmt_time(e.get("duration")) if e.get("duration") is not None else ""
+            marker = "▶" if idx == cur_idx else " "
+            text = f"{marker} {idx + 1} {e.get('title') or e.get('path')}"
+            yy2 = py + 1 + ri
+            avail = w - 4 - len(dur) - 1
+            if idx == self.queue_cursor:
+                self.add(win, yy2, 1, " " * (w - 2), curses.color_pair(PAIR_SELECT))
+                self.add(win, yy2, 1, self.clip(text, avail), curses.color_pair(PAIR_SELECT))
+                if dur:
+                    self.add(win, yy2, w - 2 - len(dur), dur, curses.color_pair(PAIR_SELECT))
+            else:
+                pair = curses.color_pair(self.band_pair(0, yy2, h)) if idx == cur_idx else \
+                    curses.color_pair(PAIR_NORMAL)
+                self.add(win, yy2, 1, self.clip(text, avail), pair)
+                if dur:
+                    self.add(win, yy2, w - 2 - len(dur), dur, curses.color_pair(PAIR_MUTED))
         msg = self.status_msg if time.monotonic() < self.status_until else ""
         footer = (msg + "   " if msg else "") + self.t("hints")
         self.add(win, h - 1, 2, self.clip(footer, w - 4),
@@ -2175,7 +2216,6 @@ class App:
         onoff = lambda b: self.t("on") if b else self.t("off")  # noqa: E731
         return [
             ("url", self.t("url"), "text", self.clip(conf.get("playlist_url", ""), 60)),
-            ("local_dirs", self.t("local_dirs"), "text", self.clip(", ".join(conf.get("local_music_dirs") or []), 60)),
             ("quality", self.t("quality"), "cycle", self.quality_label(conf.get("ytdl_format", "bestaudio"))),
             ("volume", self.t("volume"), "slider", f"{conf.get('volume', 70)}%"),
             ("shuffle", self.t("shuffle"), "toggle", onoff(conf.get("shuffle"))),
@@ -2191,7 +2231,6 @@ class App:
             ("theme", self.t("theme"), "cycle", conf.get("theme", "catppuccin")),
             ("viz_style", self.t("viz_style"), "cycle", conf.get("viz_style", "spectrum")),
             ("artwork", self.t("artwork"), "cycle", conf.get("artwork", "disc")),
-            ("spin_speed", self.t("spin"), "slider", f"{float(conf.get('spin_speed', 1.0)):.2f}x"),
             ("language", self.t("language"), "cycle", "Русский" if self.lang == "ru" else "English"),
             ("reset", self.t("reset"), "action", "⟲"),
             ("back", self.t("back"), "action", "↵"),
@@ -2433,29 +2472,26 @@ class App:
 
     # ---- browse keys ----
     def handle_player_key(self, key):
-        """Returns True to quit."""
+        """Browse keys (3.0.2): queue panel is the mpv playlist mirror."""
         if key in (ord("q"), ord("Q")):
             return True
-        view = self._view
-        if key == 9 or key == curses.KEY_BTAB:  # Tab
-            self.focus = "queue" if self.focus == "list" else "list"
+        dq = self.display_queue()
+        self._view = dq
+        if key == 9 or key == curses.KEY_BTAB:
+            self.focus = "queue"
             return False
         if key == curses.KEY_UP:
-            if self.focus == "list":
-                self.cursor = max(0, self.cursor - 1)
-            else:
-                self.queue_cursor = max(0, self.queue_cursor - 1)
+            self.queue_cursor = max(0, self.queue_cursor - 1)
             return False
         if key == curses.KEY_DOWN:
-            if self.focus == "list":
-                self.cursor = min(max(0, len(view) - 1), self.cursor + 1)
-            else:
-                self.queue_cursor = min(max(0, len(self.queue) - 1), self.queue_cursor + 1)
+            self.queue_cursor = min(max(0, len(dq) - 1), self.queue_cursor + 1)
             return False
         if key in (10, 13, curses.KEY_ENTER):
-            if self.focus == "list" and 0 <= self.cursor < len(view):
-                self.play_entry(view[self.cursor], context=view, context_index=self.cursor)
-            elif self.focus == "queue" and 0 <= self.queue_cursor < len(self.queue):
+            if self._mpd_playlist and self.engine and self.engine.started \
+                    and 0 <= self.queue_cursor < len(self._mpd_playlist):
+                self.engine.command("playlist-play-index", self.queue_cursor, timeout=5)
+                self.refresh_playlist(force=True)
+            elif 0 <= self.queue_cursor < len(self.queue):
                 entry = self.queue.pop(self.queue_cursor)
                 self.queue_history.append(entry)
                 self.play_entry(entry, context=None)
@@ -2497,73 +2533,34 @@ class App:
             self.mode = self.MODES[idx]
             self.set_status(f"{self.t('mode_word')}: {self.mode}", 3)
             self.log(f"play mode: {self.mode}")
+            if self.engine and self.engine.started:
+                self.engine.command("set_property", "shuffle",
+                                    "yes" if self.mode == "shuffle" else "no", timeout=2)
+                if (self.current_entry or {}).get("kind") == "ytplaylist":
+                    self.engine.command("set_property", "loop-playlist",
+                                        "inf" if self.mode == "loop" else "no", timeout=2)
             self.save_snapshot()
         elif key == ord("a"):
-            if self.focus == "list":
-                if 0 <= self.cursor < len(view):
-                    self.queue.append(dict(view[self.cursor]))
-                    self.set_status("+ queue: " + (view[self.cursor].get("title") or ""), 3)
-                    self.save_snapshot()
-            else:
-                have = {(e.get("kind"), e.get("path")) for e in self.queue}
-                added = 0
-                for e in view:
-                    if (e.get("kind"), e.get("path")) not in have:
-                        self.queue.append(dict(e))
-                        added += 1
-                self.set_status(f"+ queue: {added}", 3)
-                self.save_snapshot()
+            self.set_status(f"{self.t('queue')} · mpv", 3)
         elif key == ord("d"):
-            if self.focus == "queue":
-                if 0 <= self.queue_cursor < len(self.queue):
-                    gone = self.queue.pop(self.queue_cursor)
-                    self.set_status("- queue: " + (gone.get("title") or ""), 3)
-                    self.save_snapshot()
-            elif 0 <= self.cursor < len(view):
-                path = view[self.cursor].get("path")
-                self.queue = [e for e in self.queue if e.get("path") != path]
-                self.save_snapshot()
-        elif key == ord("u") and self.focus == "queue":
-            i = self.queue_cursor
-            if 0 < i < len(self.queue):
-                self.queue[i - 1], self.queue[i] = self.queue[i], self.queue[i - 1]
+            if self._mpd_playlist and self.engine and self.engine.started \
+                    and 0 <= self.queue_cursor < len(self._mpd_playlist):
+                self.engine.command("playlist-remove", self.queue_cursor, timeout=3)
+                self.refresh_playlist(force=True)
+                self.set_status("- queue", 3)
+        elif key == ord("u"):
+            if self._mpd_playlist and self.queue_cursor > 0 and self.engine and self.engine.started:
+                i = self.queue_cursor
+                self.engine.command("playlist-move", i, i - 1, timeout=3)
                 self.queue_cursor -= 1
-                self.save_snapshot()
-        elif key == ord("D") and self.focus == "queue":
-            i = self.queue_cursor
-            if 0 <= i < len(self.queue) - 1:
-                self.queue[i + 1], self.queue[i] = self.queue[i], self.queue[i + 1]
+                self.refresh_playlist(force=True)
+        elif key == ord("D"):
+            if self._mpd_playlist and self.queue_cursor < len(self._mpd_playlist) - 1 \
+                    and self.engine and self.engine.started:
+                i = self.queue_cursor
+                self.engine.command("playlist-move", i, i + 1, timeout=3)
                 self.queue_cursor += 1
-                self.save_snapshot()
-        elif key == ord("/"):
-            self.search_active = True
-            self.search_buffer = self.search_query if self.source_mode == "local" else ""
-        elif key in (ord("f"), ord("F")):
-            folders = self.folder_list()
-            if folders:
-                if self.folder_filter is None:
-                    self.folder_filter = folders[0]
-                else:
-                    try:
-                        nxt = folders.index(self.folder_filter) + 1
-                    except ValueError:
-                        nxt = 0
-                    self.folder_filter = folders[nxt] if nxt < len(folders) else None
-                self.cursor = 0
-                self.set_status(f"{self.t('filter_folder')}: {os.path.basename(self.folder_filter or '') or '—'}", 3)
-        elif key == ord("c"):
-            self.search_query = ""
-            self.search_buffer = ""
-            self.folder_filter = None
-            self.cursor = 0
-            if self.source_mode == "yt":
-                self.source_mode = "local"
-                self.start_scan()
-        elif key == ord("T"):
-            order = ["folder", "title", "artist"]
-            self.sort_mode = order[(order.index(self.sort_mode) + 1) % len(order)]
-            self.set_status(f"{self.t('sort_word')}: {self.sort_mode}", 3)
-            self.cursor = 0
+                self.refresh_playlist(force=True)
         elif key in (ord("w"), ord("W")):
             self.conf["waveform_smooth"] = not self.conf.get("waveform_smooth", True)
             save_config(self.conf)
@@ -2595,132 +2592,91 @@ class App:
                 self.attempts.clear()
                 self.set_status(self.t("retrying"), 3)
                 self.engine.reload_current()
-        elif key == ord(","):
-            self.angle -= math.pi / 12
-        elif key == ord("."):
-            self.angle += math.pi / 12
-        elif key == 27:  # Esc reset view
-            self.search_query = ""
-            self.search_buffer = ""
-            self.folder_filter = None
-            self.focus = "list"
-            self.cursor = 0
-            if self.source_mode == "yt":
-                self.source_mode = "local"
-                self.start_scan()
+        elif key == 27:  # Esc: cursor back to the playing entry
+            if self.engine and self.engine.state.playlist_pos is not None:
+                self.queue_cursor = self.engine.state.playlist_pos
+            self.focus = "queue"
         return False
 
     def handle_mouse(self, win):
-        # NOTE: this curses build has no BUTTON1_DRAGGED/MOVED constants at
-        # all; drag is tracked by state (any non-release event while a drag
-        # is active counts as motion).
+        # State-based drag (this curses has no BUTTON1_DRAGGED constant):
+        # while a seek drag is active, any non-release event is motion.
         try:
             _mid, x, y, _z, bstate = curses.getmouse()
         except Exception:
             return
         if bstate & (curses.BUTTON1_PRESSED | curses.BUTTON1_RELEASED):
-            self.log(f"mouse x={x} y={y} state={bstate:o} drag={bool(self.dragging)} wave={self.wave_dragging}")
+            self.log(f"mouse x={x} y={y} state={bstate:o} wave={self.wave_dragging}")
         now = time.monotonic()
         released = bool(bstate & curses.BUTTON1_RELEASED)
-        # active waveform drag first
+        pressed = bool(bstate & curses.BUTTON1_PRESSED)
         if self.wave_dragging:
             if released:
                 self.wave_dragging = False
+                self._seek_bbox = None
                 return
-            if self.waveform_bbox and self.engine and self.engine.started and self.engine.state.duration:
-                bx, _by, bw, _bh = self.waveform_bbox
+            bbox = self._seek_bbox or self.waveform_bbox
+            if bbox and self.engine and self.engine.started and self.engine.state.duration:
+                bx, _by, bw, _bh = bbox
                 frac = max(0.0, min(1.0, (x - bx) / max(1, bw)))
                 self.engine.command("seek", frac * self.engine.state.duration, "absolute", timeout=2)
             return
-        # active record drag next
-        if self.dragging and self.record_bbox:
-            rx, ry, rw, rh = self.record_bbox
-            cx, cy = rx + rw / 2.0, ry + rh / 2.0
-            crx, cry = rw / 2.0, rh / 2.0
-            if released:
-                total, moved = self.dragging["total"], self.dragging["moved"]
-                self.dragging = None
-                inside = rx <= x < rx + rw and ry <= y < ry + rh
-                if moved and self.conf.get("artwork") != "sphere" and self.engine \
-                        and self.engine.started and self.engine.state.duration:
-                    self.engine.seek(total / (2 * math.pi) * self.engine.state.duration)
-                elif not moved and inside and self.ensure_engine():
-                    self.engine.toggle_pause()
-                return
-            a = pointer_angle(x, y, cx, cy, crx, cry)
-            d = angle_delta(self.dragging["angle"], a)
-            self.dragging["angle"] = a
-            self.dragging["total"] += d
-            self.dragging["moved"] = True
-            if self.conf.get("artwork") == "sphere":
-                self.sphere_yaw += d * 2.0
-            else:
-                self.angle += d
-            return
-        # exit hotspot (top-left)
-        if self.exit_bbox:
-            bx, by, bw, bh = self.exit_bbox
-            if bx <= x < bx + bw and by <= y < by + bh and (bstate & curses.BUTTON1_PRESSED):
+
+        def inside(bbox):
+            return bbox and bbox[0] <= x < bbox[0] + bbox[2] and bbox[1] <= y < bbox[1] + bbox[3]
+
+        if pressed:
+            if inside(self.exit_bbox):
                 self.quit_requested = True
                 return
-        # waveform press starts a scrub drag
-        if self.waveform_bbox:
-            bx, by, bw, bh = self.waveform_bbox
-            if bx <= x < bx + bw and by <= y < by + bh and (bstate & curses.BUTTON1_PRESSED):
-                self.wave_dragging = True
-                if self.engine and self.engine.started and self.engine.state.duration:
-                    frac = max(0.0, min(1.0, (x - bx) / max(1, bw)))
-                    self.engine.command("seek", frac * self.engine.state.duration, "absolute", timeout=2)
+            if inside(self.btn_prev):
+                self.do_prev()
                 return
-        # list / queue clicks and wheel
-        for bbox, which in ((self.list_bbox, "list"), (self.queue_bbox, "queue")):
-            if not bbox:
-                continue
-            bx, by, bw, bh = bbox
-            if not (bx <= x < bx + bw and by <= y < by + bh):
-                continue
-            row = y - by - 1
+            if inside(self.btn_play):
+                if self.ensure_engine():
+                    self.engine.toggle_pause()
+                return
+            if inside(self.btn_next):
+                self.do_next()
+                return
+            for bbox in (self.waveform_bbox, self.progress_bbox):
+                if inside(bbox):
+                    self.wave_dragging = True
+                    self._seek_bbox = bbox
+                    if self.engine and self.engine.started and self.engine.state.duration:
+                        frac = max(0.0, min(1.0, (x - bbox[0]) / max(1, bbox[2])))
+                        self.engine.command("seek", frac * self.engine.state.duration,
+                                            "absolute", timeout=2)
+                    return
+        # queue panel: wheel, click select, double-click jump
+        if self.queue_bbox and inside(self.queue_bbox):
+            _bx, by, _bw, _bh = self.queue_bbox
             wheel_down = getattr(curses, "BUTTON5_PRESSED", 0) and (bstate & curses.BUTTON5_PRESSED)
             wheel_up = getattr(curses, "BUTTON4_PRESSED", 0) and (bstate & curses.BUTTON4_PRESSED)
+            n = len(self.display_queue())
             if wheel_down or wheel_up:
                 delta = 1 if wheel_down else -1
-                if which == "list":
-                    self.cursor = max(0, min(max(0, len(self._view) - 1), self.cursor + delta))
-                else:
-                    self.queue_cursor = max(0, min(max(0, len(self.queue) - 1), self.queue_cursor + delta))
+                self.queue_cursor = max(0, min(max(0, n - 1), self.queue_cursor + delta))
                 return
-            if bstate & curses.BUTTON1_PRESSED and row >= 0:
-                if which == "list":
-                    idx = self.list_scroll + row
-                    if 0 <= idx < len(self._view):
-                        self.focus = "list"
-                        double = (self._last_click[0] == idx and self._last_click[1] == 1
-                                  and now - self._last_click[2] < 0.5)
-                        self.cursor = idx
-                        self._last_click = (idx, 1, now)
-                        if double:
-                            self.play_entry(self._view[idx], context=self._view, context_index=idx)
-                else:
-                    idx = self.queue_scroll + row
-                    if 0 <= idx < len(self.queue):
-                        self.focus = "queue"
-                        double = (self._last_click[0] == idx and self._last_click[1] == 2
-                                  and now - self._last_click[2] < 0.5)
-                        self.queue_cursor = idx
-                        self._last_click = (idx, 2, now)
-                        if double:
+            if pressed:
+                row = y - by - 1
+                idx = self.queue_scroll + row
+                if 0 <= idx < n:
+                    self.focus = "queue"
+                    double = (self._last_click[0] == idx and now - self._last_click[2] < 0.5)
+                    self.queue_cursor = idx
+                    self._last_click = (idx, 2, now)
+                    if double:
+                        if self._mpd_playlist and self.engine and self.engine.started:
+                            self.engine.command("playlist-play-index", idx, timeout=5)
+                            self.refresh_playlist(force=True)
+                        elif 0 <= idx < len(self.queue):
                             entry = self.queue.pop(idx)
                             self.queue_history.append(entry)
                             self.play_entry(entry, context=None)
                             self.save_snapshot()
                 return
-        # record press starts a drag
-        if self.record_bbox and (bstate & curses.BUTTON1_PRESSED):
-            rx, ry, rw, rh = self.record_bbox
-            if rx <= x < rx + rw and ry <= y < ry + rh:
-                cx, cy = rx + rw / 2.0, ry + rh / 2.0
-                self.dragging = {"angle": pointer_angle(x, y, cx, cy, rw / 2.0, rh / 2.0),
-                                 "total": 0.0, "moved": False}
+        # disc is static artwork in 3.0.2: no drag/scrub interaction
 
     def run(self, win):
         self.setup_theme()
@@ -2732,7 +2688,7 @@ class App:
             curses.mousemask(curses.ALL_MOUSE_EVENTS | curses.REPORT_MOUSE_POSITION)
         except Exception:
             pass
-        self.start_scan()
+        self.scan_done = True  # 3.0.2: no local library panel/scan
         try:
             if self.screen == "player":
                 self.ensure_engine()
@@ -2743,10 +2699,9 @@ class App:
                 if self.screen == "player" and self.engine and self.engine.started:
                     st = self.engine.state
                     playing = not st.paused and st.file_loaded
-                    if playing and not self.dragging:
-                        self.angle += dt * (2 * math.pi / 1.8) * float(self.conf.get("spin_speed", 1.0))
-                        self.sphere_yaw += dt * 0.5
+                    pass  # 3.0.2: artwork is static, no rotation
                     self.process_jobs()
+                    self.refresh_playlist()
                     self.check_watchdog()
                     self.check_eof()
                     if st.title:
@@ -2790,9 +2745,7 @@ class App:
                     elif key in (27, ord("q"), ord("t")):
                         self.show_log = False
                     continue
-                if self.search_active:
-                    self.handle_search_key(key)
-                    continue
+                # search removed in 3.0.2
                 if self.screen == "settings":
                     self.handle_settings_key(win, key)
                 elif self.handle_player_key(key):
@@ -2812,6 +2765,16 @@ class App:
 def run_app(conf, initial_url=None, start_settings=False):
     os.environ.setdefault("ESCDELAY", "25")
     locale.setlocale(locale.LC_ALL, "")
+
+    def _sig(*_a):
+        raise KeyboardInterrupt
+    # so tmux kill-session / terminal close still runs App.run's finally cleanup
+    for sig_name in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, sig_name):
+            try:
+                signal.signal(getattr(signal, sig_name), _sig)
+            except Exception:
+                pass
     app = App(conf, initial_url=initial_url, start_settings=start_settings)
     try:
         curses.wrapper(app.run)
