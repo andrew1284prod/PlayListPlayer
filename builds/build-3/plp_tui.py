@@ -26,7 +26,7 @@ import time
 import urllib.request
 
 BUILD_NAME = "build-3"
-VERSION = "3.0.4"
+VERSION = "3.0.5"
 APP_DIR = os.path.dirname(os.path.realpath(__file__))
 GITHUB_RAW = "https://github.com/andrew1284prod/PlayListPlayer/raw/refs/heads/main/builds/build-3/"
 CACHE_DIR = os.path.expanduser("~/.cache/playlistplayer")
@@ -836,14 +836,108 @@ def _disc_zone(u, v):
     return 2 if int(r * 36) % 2 else 1
 
 
+_DISC_SRC = None
+
+
+def _disc_src():
+    """Precomputed 161x161 zone bitmap in unit-disc coords (once)."""
+    global _DISC_SRC
+    if _DISC_SRC is None:
+        n = 161
+        half = 80.0
+        bmp = []
+        for j in range(n):
+            v = (j - half) / half
+            row = bytearray(n)
+            for i in range(n):
+                row[i] = _disc_zone((i - half) / half, v)
+            bmp.append(row)
+        _DISC_SRC = bmp
+    return _DISC_SRC
+
+
+_DISC_GRIDS = {}
+_DISC_SRC_NP = None
+
+
+_DISC_FRAMES = {}
+
+
 def render_braille_disc(cols, rows, angle):
+    """Cached wrapper: rotation quantized to 72 frames/revolution."""
+    if cols < 6 or rows < 3:
+        return []
+    idx = int(round((angle % (2 * math.pi)) / (2 * math.pi) * 72)) % 72
+    key = (cols, rows, idx)
+    hit = _DISC_FRAMES.get(key)
+    if hit is not None:
+        return hit
+    frame = _render_braille_disc_uncached(cols, rows, idx * 2 * math.pi / 72)
+    if len(_DISC_FRAMES) > 216:
+        _DISC_FRAMES.pop(next(iter(_DISC_FRAMES)))
+    _DISC_FRAMES[key] = frame
+    return frame
+
+
+def _render_braille_disc_uncached(cols, rows, angle):
     """Rotating vinyl disc in braille subpixels; inverse-rotation sampling."""
     if cols < 6 or rows < 3:
         return []
+    try:
+        import numpy as np
+        global _DISC_SRC_NP
+        if _DISC_SRC_NP is None:
+            _DISC_SRC_NP = np.array(_disc_src(), dtype=np.int64)
+        key = (cols, rows)
+        grids = _DISC_GRIDS.get(key)
+        if grids is None:
+            sub_w, sub_h = cols * 2, rows * 4
+            cx, cy = (sub_w - 1) / 2.0, (sub_h - 1) / 2.0
+            rad = min(sub_w, sub_h) / 2.0 - 0.5
+            gx, gy = np.meshgrid(np.arange(sub_w), np.arange(sub_h))
+            nx = (gx - cx) / rad
+            ny = (gy - cy) / rad
+            grids = (nx, ny, (nx * nx + ny * ny) <= 1.0, gx, gy)
+            _DISC_GRIDS[key] = grids
+        nx, ny, mask, gx, gy = grids
+        c, s = math.cos(angle), math.sin(angle)
+        ux = nx * c + ny * s
+        uy = -nx * s + ny * c
+        inside = mask & ((ux * ux + uy * uy) <= 1.0)
+        sx = np.clip(np.rint((ux + 1.0) * 80.0), 0, 160).astype(np.int64)
+        sy = np.clip(np.rint((uy + 1.0) * 80.0), 0, 160).astype(np.int64)
+        zones = np.where(inside, _DISC_SRC_NP[sy, sx], 0)
+        zones = np.where((zones == 3) & (((sx + sy) % 2) == 0), 0, zones)
+        bits = np.array(BRAILLE_BITS, dtype=np.int64)
+        zc = zones.reshape(rows, 4, cols, 2)
+        active = (zc > 0) & (zc != 6)
+        pattern = (active * bits).sum(axis=(1, 3))
+        pri_lut = np.zeros(7, dtype=np.int64)
+        for z, p in ZONE_PRIORITY.items():
+            pri_lut[z] = p
+        best_pri = pri_lut[zc].max(axis=(1, 3))
+        best_zone = np.zeros_like(pattern)
+        for z in range(1, 7):
+            best_zone[best_pri == ZONE_PRIORITY[z]] = z
+        out = []
+        for ri in range(rows):
+            row = []
+            prow, zrow = pattern[ri], best_zone[ri]
+            for ci in range(cols):
+                pat = int(prow[ci])
+                if pat == 0:
+                    row.append((" ", PAIR_NORMAL))
+                else:
+                    row.append((chr(0x2800 + pat), ZONE_PAIRS.get(int(zrow[ci]), PAIR_REC_DARK)))
+            out.append(row)
+        return out
+    except Exception:
+        pass
     sub_w, sub_h = cols * 2, rows * 4
     cx, cy = (sub_w - 1) / 2.0, (sub_h - 1) / 2.0
     rad = min(sub_w, sub_h) / 2.0 - 0.5
     c, s = math.cos(angle), math.sin(angle)
+    src = _disc_src()
     out = []
     for cell_y in range(rows):
         row = []
@@ -856,8 +950,12 @@ def render_braille_disc(cols, rows, angle):
                     if nx * nx + ny * ny > 1.0:
                         continue
                     ux, uy = nx * c + ny * s, -nx * s + ny * c
-                    zone = _disc_zone(ux, uy)
-                    if zone == 3 and (gx + gy) % 2 == 0:
+                    if ux * ux + uy * uy > 1.0:
+                        continue
+                    sx = min(160, max(0, int(round((ux + 1.0) * 80.0))))
+                    sy = min(160, max(0, int(round((uy + 1.0) * 80.0))))
+                    zone = src[sy][sx]
+                    if zone == 3 and (sx + sy) % 2 == 0:
                         zone = 0  # hatched label: rotation visible in glyphs too
                     if zone and zone != 6:
                         pattern |= BRAILLE_BITS[dy][dx]
@@ -1363,6 +1461,12 @@ class App:
         self._yt_gen = 0
         self._lyrics_result = None
         self._wave_result = None
+        self._wave_cache = None
+        self._wave_cache_key = None
+        self._bg_pad = None
+        self._bg_pad_key = None
+        self._pl_result = None
+        self._pl_thread = None
         self._dl_result = None
         self._pending_context = None
         self._last_click = (0, 0, 0.0)
@@ -1420,6 +1524,8 @@ class App:
         colors["record_light"] = _mix(colors["record"], "#ffffff", 0.38)
         colors["err"] = "#ff5252"
         colors["bg2"] = colors.get("bg2") or _mix(colors["bg"], colors["accent"], 0.22)
+        self._bg_pad = None
+        self._bg_pad_key = None
         curses.start_color()
         try:
             curses.use_default_colors()
@@ -1731,7 +1837,10 @@ class App:
     def process_jobs(self):
         with self._job_lock:
             yt, lyr, wave, dl = self._yt_result, self._lyrics_result, self._wave_result, self._dl_result
-            self._yt_result = self._lyrics_result = self._wave_result = self._dl_result = None
+            pl = self._pl_result
+            self._yt_result = self._lyrics_result = self._wave_result = self._dl_result = self._pl_result = None
+        if pl:
+            self._mpd_playlist = pl
         if lyr and lyr[0] == self.lyrics_key:
             self.lyrics_lines = lyr[1]
             if lyr[1]:
@@ -1992,19 +2101,25 @@ class App:
             self._pl_pos = pos
             if pos is not None:
                 self.queue_cursor = pos
-        res = self.engine.command("get_property", "playlist", timeout=3)
-        entries = (res or {}).get("data") or []
-        if isinstance(entries, list):
+        if self._pl_thread and self._pl_thread.is_alive():
+            return
+
+        def worker():
+            res = self.engine.command("get_property", "playlist", timeout=3)
+            entries = (res or {}).get("data") or []
             out = []
-            for e in entries:
-                if not isinstance(e, dict):
-                    continue
-                fn = e.get("filename") or ""
-                title = e.get("title") or os.path.basename(fn) or fn
-                out.append({"kind": "mpd", "path": fn, "url": fn, "title": title,
-                            "artist": "", "duration": None, "id": str(e.get("id") or "")})
-            if out:
-                self._mpd_playlist = out
+            if isinstance(entries, list):
+                for e in entries:
+                    if not isinstance(e, dict):
+                        continue
+                    fn = e.get("filename") or ""
+                    title = e.get("title") or os.path.basename(fn) or fn
+                    out.append({"kind": "mpd", "path": fn, "url": fn, "title": title,
+                                "artist": "", "duration": None, "id": str(e.get("id") or "")})
+            with self._job_lock:
+                self._pl_result = out
+        self._pl_thread = threading.Thread(target=worker, daemon=True)
+        self._pl_thread.start()
 
     def display_queue(self):
         if self._mpd_playlist:
@@ -2052,6 +2167,25 @@ class App:
                             cur, start = idx, x
                     rows.append(segs)
                 self._grad_fill_cache[key] = rows
+            if self._bg_pad is None or self._bg_pad_key != key:
+                try:
+                    pad = curses.newpad(h, w)
+                    for yy, segs in enumerate(rows):
+                        for x0, x1, pid in segs:
+                            if x1 > x0:
+                                try:
+                                    pad.addstr(yy, x0, " " * (x1 - x0), curses.color_pair(pid))
+                                except Exception:
+                                    pass
+                    self._bg_pad, self._bg_pad_key = pad, key
+                except Exception:
+                    self._bg_pad = None
+            if self._bg_pad is not None:
+                try:
+                    win.copywin(self._bg_pad, 0, 0, 0, 0, h, w, False)
+                    return
+                except Exception:
+                    self._bg_pad = None
             for y, segs in enumerate(rows):
                 for x0, x1, pid in segs:
                     if x1 > x0:
@@ -2175,16 +2309,27 @@ class App:
         wy = ty + title_h
         ww = w - 4
         if self.waveform_raw:
-            levels_wave = resample_waveform(self.waveform_raw, ww, bool(self.conf.get("waveform_smooth", True)))
+            _wk = (self.waveform_for, ww, bool(self.conf.get("waveform_smooth", True)))
+            if self._wave_cache_key != _wk:
+                self._wave_cache_key = _wk
+                self._wave_cache = resample_waveform(self.waveform_raw, ww, _wk[2])
+            levels_wave = self._wave_cache
         else:
             levels_wave = [0] * ww
         pos_frac = (st.time_pos / st.duration) if st.duration else 0.0
-        for ci, lvl in enumerate(levels_wave):
-            played = ci / max(1, ww) <= pos_frac
-            for ri, ch in enumerate(WAVEFORM_COLUMNS[max(0, min(5, lvl))]):
-                if ch != " ":
-                    pair = self.band_pair(2 if played else 1, wy + ri, h)
-                    self.add(win, wy + ri, 2 + ci, ch, curses.color_pair(pair))
+        for ri in range(3):
+            _x = 2
+            _ch = _pr = None
+            _start = _x
+            for ci, lvl in enumerate(levels_wave + [0]):
+                ch = WAVEFORM_COLUMNS[max(0, min(5, lvl))][ri] if ci < len(levels_wave) else " "
+                played = ci / max(1, ww) <= pos_frac
+                pr = self.band_pair(2 if played else 1, wy + ri, h)
+                if (ch, pr) != (_ch, _pr):
+                    if _ch not in (None, " "):
+                        self.add(win, wy + ri, _start, _ch * (_x - _start), curses.color_pair(_pr))
+                    _ch, _pr, _start = ch, pr, _x
+                _x += 1
         self.waveform_bbox = (2, wy, ww, wave_h)
         # thick progress bar with times at both ends
         by2 = wy + wave_h
@@ -2194,13 +2339,13 @@ class App:
         bar_x = 2 + len(t_left) + 1
         bar_w = max(10, w - bar_x - len(t_right) - 3)
         head_i = max(0, min(bar_w - 1, int(pos_frac * bar_w)))
-        for ci in range(bar_w):
-            if ci == head_i:
-                self.add(win, by2, bar_x + ci, "◆", curses.color_pair(self.band_pair(2, by2, h)) | curses.A_BOLD)
-            elif ci < head_i:
-                self.add(win, by2, bar_x + ci, "█", curses.color_pair(self.band_pair(2, by2, h)))
-            else:
-                self.add(win, by2, bar_x + ci, "▒", curses.color_pair(self.band_pair(1, by2, h)))
+        _bp_acc = curses.color_pair(self.band_pair(2, by2, h))
+        _bp_mut = curses.color_pair(self.band_pair(1, by2, h))
+        if head_i > 0:
+            self.add(win, by2, bar_x, "█" * head_i, _bp_acc)
+        self.add(win, by2, bar_x + head_i, "◆", _bp_acc | curses.A_BOLD)
+        if head_i + 1 < bar_w:
+            self.add(win, by2, bar_x + head_i + 1, "▒" * (bar_w - head_i - 1), _bp_mut)
         self.progress_bbox = (bar_x, by2, bar_w, 1)
         self.add(win, by2, bar_x + bar_w + 1, t_right, curses.color_pair(self.band_pair(1, by2, h)))
         # outlined transport buttons (clickable)
@@ -2832,7 +2977,7 @@ class App:
         self.setup_theme()
         curses.curs_set(0)
         win.nodelay(True)
-        win.timeout(100)
+        win.timeout(50)
         win.keypad(True)
         try:
             curses.mousemask(curses.ALL_MOUSE_EVENTS | curses.REPORT_MOUSE_POSITION)
