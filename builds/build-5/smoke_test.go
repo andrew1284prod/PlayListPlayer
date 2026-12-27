@@ -1,0 +1,203 @@
+package main
+
+import (
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestConfigDefaultsFix403(t *testing.T) {
+	conf := defaultConfig()
+	if conf.Prefetch || conf.Gapless {
+		t.Fatal("prefetch/gapless must default off (403 fix)")
+	}
+	if !conf.Shuffle || conf.Volume != 70 {
+		t.Fatal("unexpected defaults")
+	}
+}
+
+func TestConfigLoadSaveRoundtrip(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	cfgDir := filepath.Join(dir, "playlistplayer")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	seed := `{"playlist_url":"https://example.invalid/x","prefetch":true,"volume":42,"custom_key":"keepme"}`
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.json"), []byte(seed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	conf := loadConfig()
+	if !conf.Prefetch {
+		t.Fatal("existing prefetch=true must be preserved on load")
+	}
+	if conf.Volume != 42 {
+		t.Fatalf("volume = %d, want 42", conf.Volume)
+	}
+	conf.Volume = 55
+	if err := conf.save(); err != nil {
+		t.Fatal(err)
+	}
+	again := loadConfig()
+	if again.Volume != 55 {
+		t.Fatalf("after save volume = %d, want 55", again.Volume)
+	}
+	data, _ := os.ReadFile(filepath.Join(cfgDir, "config.json"))
+	if !strings.Contains(string(data), "custom_key") {
+		t.Fatal("unknown config key was not preserved on save")
+	}
+}
+
+func TestNormalizeURL(t *testing.T) {
+	got := normalizeURL("https://youtu.be/x?list=PLabc-123_X")
+	want := "https://www.youtube.com/playlist?list=PLabc-123_X"
+	if got != want {
+		t.Fatalf("%s != %s", got, want)
+	}
+}
+
+func TestDetectKind(t *testing.T) {
+	cases := map[string]string{
+		"https://www.youtube.com/playlist?list=PLx": "ytplaylist",
+		"https://www.youtube.com/watch?v=abc":       "ytvideo",
+		"/tmp":                                      "dir",
+		"/tmp/x.m3u":                                "m3u",
+		"/tmp/x.wav":                                "local",
+	}
+	for in, want := range cases {
+		if got, _ := detectKind(in); got != want {
+			t.Errorf("detectKind(%q) = %s, want %s", in, got, want)
+		}
+	}
+}
+
+func TestComputeBandsSine(t *testing.T) {
+	samples := make([]float64, chunkSz)
+	for i := range samples {
+		samples[i] = 0.8 * math.Sin(2*math.Pi*440*float64(i)/sampleRate)
+	}
+	levels := computeBands(samples)
+	if len(levels) != nBands {
+		t.Fatalf("bands = %d, want %d", len(levels), nBands)
+	}
+	top := 0
+	for i, v := range levels {
+		if v > levels[top] {
+			top = i
+		}
+	}
+	// 440 Hz sits in the 350-500 Hz band (index 6)
+	if top != 6 {
+		t.Fatalf("top band for 440Hz = %d (%.2f), want 6; levels=%v", top, levels[top], levels)
+	}
+}
+
+func TestWaveformFinalizeResample(t *testing.T) {
+	raw := make([]float64, 100)
+	for i := 50; i < 100; i++ {
+		raw[i] = 1.0
+	}
+	levels := resampleWaveform(raw, 10, false)
+	if levels[0] != 0 {
+		t.Fatalf("first level = %d, want 0", levels[0])
+	}
+	if levels[9] != 5 {
+		t.Fatalf("last level = %d, want 5", levels[9])
+	}
+}
+
+func TestDiscRotationAndSphere(t *testing.T) {
+	a := renderDisc(36, 18, 0, "classic")
+	b := renderDisc(36, 18, 1.1, "classic")
+	if len(a) != 18 {
+		t.Fatalf("disc rows = %d, want 18", len(a))
+	}
+	if artEqual(a, b) {
+		t.Fatal("disc frames at different angles are identical")
+	}
+	s := renderSphere(30, 14, []float64{0.7, 0.5, 0.3, 0.2}, 0.4)
+	nonEmpty := false
+	for _, row := range s {
+		for _, c := range row {
+			if c.Ch != ' ' {
+				nonEmpty = true
+			}
+		}
+	}
+	if !nonEmpty {
+		t.Fatal("sphere is empty")
+	}
+}
+
+func artEqual(a, b [][]ArtCell) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if len(a[i]) != len(b[i]) {
+			return false
+		}
+		for j := range a[i] {
+			if a[i][j] != b[i][j] {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func TestVolumeBarClamp(t *testing.T) {
+	// regression: volume >100 (up to 130) used to panic with negative Repeat
+	for _, vol := range []int{-10, 0, 50, 100, 130, 200} {
+		s := volumeBarStr("VOLUME BAR", vol)
+		if !strings.Contains(s, "VOLUME BAR [") {
+			t.Fatalf("vol=%d: bad bar %q", vol, s)
+		}
+	}
+	s := volumeBarStr("VOLUME BAR", 130)
+	if strings.Count(s, "█") != 16 || strings.Contains(s, "▒") {
+		t.Fatalf("vol=130 should clamp to 16 blocks, got %q", s)
+	}
+}
+
+func TestDiscLabelCircle(t *testing.T) {
+	// center label is circular now (no square patch): inside r<0.34 everywhere
+	for _, p := range [][2]float64{{0.1, 0}, {0, 0.2}, {-0.2, 0.1}, {0.15, -0.15}} {
+		z := discZone(p[0], p[1])
+		if z != zoneLabel && z != zoneMarker {
+			t.Fatalf("discZone%v = %d, want label/marker", p, z)
+		}
+	}
+	if z := discZone(0.5, 0.5); z == zoneLabel {
+		t.Fatal("point at r=0.71 must not be label")
+	}
+}
+
+func TestSnapshotRoundtrip(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	conf := defaultConfig()
+	app := NewApp(conf, "", false)
+	app.queue = []Entry{makeEntry("local", "/tmp/a.wav", "a", "", nil)}
+	app.mode = "loop"
+	app.saveSnapshot()
+	// consumed-once restore into a fresh app
+	app2 := NewApp(defaultConfig(), "", false)
+	if len(app2.queue) != 1 || app2.queue[0].Path != "/tmp/a.wav" {
+		t.Fatalf("restored queue = %+v", app2.queue)
+	}
+	if app2.mode != "loop" {
+		t.Fatalf("restored mode = %s", app2.mode)
+	}
+	if _, err := os.Stat(app2.snapshotPath()); !os.IsNotExist(err) {
+		t.Fatal("snapshot should be consumed (deleted) after restore")
+	}
+	if app.logFile != nil {
+		_ = app.logFile.Close()
+	}
+	if app2.logFile != nil {
+		_ = app2.logFile.Close()
+	}
+}

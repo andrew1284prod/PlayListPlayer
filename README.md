@@ -16,15 +16,16 @@ under `builds/build-N/` with its own git tag of the same name.
 | [build-2](builds/build-2/README.md) | `build-2` | Rewritten own TUI player: spinning vinyl record, built-in visualizer, in-TUI settings, mpv IPC engine, 403 retry fix | curses TUI · mpv · yt-dlp · parec/ffmpeg |
 | [build-3](builds/build-3/README.md) | `build-3` | Browse-mode TUI: Braille disk/sphere artwork, synced lyrics, waveform progress, library + queue, fuzzy/YouTube search | curses TUI · mpv · yt-dlp · parec/ffmpeg/ffprobe |
 | [build-4](builds/build-4/README.md) | `build-4` | Go rewrite of build-3: static binary, tcell TUI, same features, no Python runtime | Go · tcell · mpv · yt-dlp · parec/ffmpeg/ffprobe |
+| [build-5](builds/build-5/README.md) | `build-5.0.0` | build-4 + uninstall from settings, volume drag fix, adaptive self-updater | Go · tcell · mpv · yt-dlp · parec/ffmpeg/ffprobe |
 
-## Install (current build = build-4)
+## Install (current build = build-5)
 
 AppImage bootstrap installer (downloads the Python program, registers
 `plp`/`plp-config`/`plp-update` in PATH, works on any distro with
 `python3` + `mpv`):
 
 ```bash
-cd builds/build-4 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build4-x86_64.AppImage
+cd builds/build-5 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build5-x86_64.AppImage
 ```
 
 Or the Python installer (detects your distro from `/etc/os-release` and
@@ -32,7 +33,7 @@ installs dependencies with the native package manager — Arch, Debian/
 Ubuntu, Fedora, Void, openSUSE, Alpine):
 
 ```bash
-git clone https://github.com/andrew1284prod/PlayListPlayer.git && cd PlayListPlayer && python3 builds/build-4/install.py
+git clone https://github.com/andrew1284prod/PlayListPlayer.git && cd PlayListPlayer && python3 builds/build-5/install.py
 ```
 
 ---
@@ -61,7 +62,7 @@ AppImage-установщик (скачивает питоновскую про�
 с `python3` + `mpv`):
 
 ```bash
-cd builds/build-4 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build4-x86_64.AppImage
+cd builds/build-5 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build5-x86_64.AppImage
 ```
 
 Или python-установщик (определяет дистрибутив по `/etc/os-release` и
@@ -69,7 +70,7 @@ cd builds/build-4 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build4-x86_64.A
 Fedora, Void, openSUSE, Alpine):
 
 ```bash
-git clone https://github.com/andrew1284prod/PlayListPlayer.git && cd PlayListPlayer && python3 builds/build-4/install.py
+git clone https://github.com/andrew1284prod/PlayListPlayer.git && cd PlayListPlayer && python3 builds/build-5/install.py
 ```
 
 ---

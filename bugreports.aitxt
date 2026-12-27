@@ -150,3 +150,9 @@
 - Источник URL: сначала GitHub Releases API (/releases/latest), выбор ассета по типу (AppImage/бинарь) и архитектуре (GOARCH + uname-арх); fallback на прямые URL latest/download.
 - Проверено: go vet, go build, go test 11/11. Живой сетевой апдейт против реального релиза не проверялся (релизных ассетов/новой схемы может ещё не быть).
 - Риск: если будущий AppImage-установщик поменяет схему (не $APPIMAGE, не бинарь в share), потребуется ещё одна адаптация; имена ассетов подбираются эвристикой + API.
+
+2026-12-27 (build-5.0.0) — Новый билд build-5: удаление plp из настроек + перенос фиксов.
+- builds/build-5: скопирован с build-4; BuildName/Version обновлены на build-5/5.0.0, ссылки install.py/AppRun/make_appimage/README переведены на build-5.
+- builds/build-5/input.go, config.go, ui.go: добавлен пункт настроек "Удалить plp с этого ПК" (двухшаговое подтверждение Enter), удаляет симлинки ~/.local/bin/plp*, ~/.local/share/playlistplayer и desktop-entry; конфиг/кеш не трогает.
+- Включены фиксы из 4.2.7: volume drag release, heap-allocated current entry, адаптивный plp-update (API релизов + AppImage/binary).
+- Проверено: go vet, go test 11/11 (build-5). Живой uninstall в TUI не прогонялся автоматически (опасно удалять установленный plp во время работы).
