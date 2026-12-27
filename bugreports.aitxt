@@ -156,3 +156,11 @@
 - builds/build-5/input.go, config.go, ui.go: добавлен пункт настроек "Удалить plp с этого ПК" (двухшаговое подтверждение Enter), удаляет симлинки ~/.local/bin/plp*, ~/.local/share/playlistplayer и desktop-entry; конфиг/кеш не трогает.
 - Включены фиксы из 4.2.7: volume drag release, heap-allocated current entry, адаптивный plp-update (API релизов + AppImage/binary).
 - Проверено: go vet, go test 11/11 (build-5). Живой uninstall в TUI не прогонялся автоматически (опасно удалять установленный plp во время работы).
+2026-12-27 build-6 AppImage: "could not connect to mpv IPC socket" on launch.
+build-6/AppDir/AppRun:58 wrapper tested bundled mpv --version WITHOUT
+LD_LIBRARY_PATH; Ubuntu bundle needs libcdio.so.19 (Void has .21), test
+failed, LD_LIBRARY_PATH never exported, bundled mpv died on loader.
+build-6/engine.go:87,149 ProcessState check was dead (no Wait), so real
+error hid behind IPC timeout. Fixed both (+same wrapper fix in build-5).
+Not verified on a real glibc-2.35 system (only symbol scan + Void host);
+ffmpeg still host dep. Reinstalled fixed build into ~/.local.
