@@ -7,66 +7,58 @@ No browsers, no heavy GUIs, and no background bloat. Just pure audio, visualizat
 
 ## Build
 
-Current build is [build-5](builds/build-5/README.md) (`build-5.0.0`).
+Current build: [build-5](builds/build-5/README.md) (`build-5.0.0`)
 
-- Go + tcell TUI, static binary, no Python runtime
+- Go + tcell TUI, static binary
 - mpv + yt-dlp + ffmpeg/parec/ffprobe for playback, metadata, waveform and visualizer
-- Uninstall from settings, adaptive self-updater
+- Settings inside the TUI (`plp-config` / `s`), adaptive self-updater (`plp-update`), uninstall from settings
 
 ## Install
 
-AppImage bootstrap installer (downloads the Python program, registers
-`plp`/`plp-config`/`plp-update` in PATH, works on any distro with
-`python3` + `mpv`):
+AppImage (installs the binary, registers commands in PATH, works on any distro with `mpv`):
 
 ```bash
 cd builds/build-5 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build5-x86_64.AppImage
 ```
 
-Or the Python installer (detects your distro from `/etc/os-release` and
-installs dependencies with the native package manager — Arch, Debian/
-Ubuntu, Fedora, Void, openSUSE, Alpine):
+Or the installer script (detects your distro from `/etc/os-release` and installs dependencies with the native package manager — Arch, Debian/Ubuntu, Fedora, Void, openSUSE, Alpine):
 
 ```bash
 git clone https://github.com/andrew1284prod/PlayListPlayer.git && cd PlayListPlayer && python3 builds/build-5/install.py
 ```
+
+Commands after install: `plp` (player), `plp-config` (settings), `plp-update` (update).
 
 ---
 
 **RU**
 
-PlaylistPlayer — это легковесный терминальный плеер для воспроизведения плейлистов YouTube.
-Никаких браузеров, тяжелых GUI и лишнего мусора в фоне. Только чистый звук, визуализация, терминал и ваша депрессия.
+PlaylistPlayer — лёгкий терминальный плеер для плейлистов YouTube.
+Без браузеров, тяжёлых GUI и лишнего мусора в фоне. Только звук, визуализация, терминал и ваша депрессия.
 
-## Билды
+## Билд
 
-Репозиторий организован по билдам. Каждый билд — самодостаточный
-снапшот в `builds/build-N/` со своим git-тегом того же имени.
+Актуальный билд: [build-5](builds/build-5/README.md) (`build-5.0.0`)
 
-| Билд | Тег | Что это | Стек |
-|---|---|---|---|
-| [build-1](builds/build-1/README.md) | `build-1` | Легаси-версия: tmux-сессия + cava + mpv, окно настроек на Tkinter | tmux · cava · mpv · yt-dlp · tkinter |
-| [build-2](builds/build-2/README.md) | `build-2` | Переписанный собственный TUI-плеер: вращающаяся пластинка, встроенный визуалайзер, настройки в TUI, движок mpv по IPC, фикс 403 | curses TUI · mpv · yt-dlp · parec/ffmpeg |
-| [build-3](builds/build-3/README.md) | `build-3` | Browse-TUI: Braille-диск/сфера, синхронные лирики, waveform-прогресс, библиотека + очередь, fuzzy/YouTube-поиск | curses TUI · mpv · yt-dlp · parec/ffmpeg/ffprobe |
-| [build-4](builds/build-4/README.md) | `build-4` | Go-переписывание build-3: статичный бинарь, TUI на tcell, те же функции, без Python | Go · tcell · mpv · yt-dlp · parec/ffmpeg/ffprobe |
+- Go + tcell TUI, статичный бинарник
+- mpv + yt-dlp + ffmpeg/parec/ffprobe для воспроизведения, метаданных, waveform и визуалайзера
+- Настройки прямо в TUI (`plp-config` / `s`), адаптивный self-updater (`plp-update`), удаление из настроек
 
-## Установка (актуальный билд = build-4)
+## Установка
 
-AppImage-установщик (скачивает питоновскую программу, прописывает
-`plp`/`plp-config`/`plp-update` в PATH, работает на любом дистрибутиве
-с `python3` + `mpv`):
+AppImage (ставит бинарник, прописывает команды в PATH, работает на любом дистрибутиве с `mpv`):
 
 ```bash
 cd builds/build-5 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build5-x86_64.AppImage
 ```
 
-Или python-установщик (определяет дистрибутив по `/etc/os-release` и
-ставит зависимости родным пакетным менеджером — Arch, Debian/Ubuntu,
-Fedora, Void, openSUSE, Alpine):
+Или скрипт-установщик (определяет дистрибутив по `/etc/os-release` и ставит зависимости родным пакетным менеджером — Arch, Debian/Ubuntu, Fedora, Void, openSUSE, Alpine):
 
 ```bash
 git clone https://github.com/andrew1284prod/PlayListPlayer.git && cd PlayListPlayer && python3 builds/build-5/install.py
 ```
+
+Команды после установки: `plp` (плеер), `plp-config` (настройки), `plp-update` (обновление).
 
 ---
 
