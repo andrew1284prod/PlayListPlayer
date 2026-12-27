@@ -18,7 +18,7 @@ Current build: [build-5](builds/build-5/README.md) (`build-5.0.0`)
 ## Install
 
 The AppImage is the installer: it bundles the player,
-mpv (+ its shared libs) and yt-dlp, installs everything into user
+mpv built against glibc 2.35 (+ its shared libs) and yt-dlp, installs everything into user
 space (no sudo, no package manager), registers the commands in PATH,
 and launches the player. Only host dependency: `ffmpeg`/`ffprobe`
 (visualizer/waveform/metadata degrade without them). `--install-only`
@@ -47,8 +47,8 @@ PlaylistPlayer — лёгкий терминальный плеер для пл�
 
 ## Установка
 
-AppImage — он же установщик: внутри бинарь плеера, mpv (со своими
-либами) и yt-dlp; ставит всё в юзерспейс (без sudo и пакетного
+AppImage — он же установщик: внутри бинарь плеера, mpv, собранный под glibc 2.35 (со своими
+либами), и yt-dlp; ставит всё в юзерспейс (без sudo и пакетного
 менеджера), прописывает команды в PATH и запускает плеер. Единственная
 зависимость хоста — `ffmpeg`/`ffprobe` (без них деградируют
 визуализатор/waveform/метаданные). `--install-only` — поставить без запуска.

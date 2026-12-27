@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build the build-5 AppImage: the single installer. Bundles the Go binary,
-# mpv (+ its shared libs from the build host) and yt-dlp.
+# mpv (+ libs; ./fetch_mpv_bundle.sh for the glibc-2.35 bundle) and yt-dlp.
 #   dist/PlaylistPlayer-Build5-<arch>.AppImage
 # Host dep only: ffmpeg/ffprobe (visualizer/waveform/metadata), optional.
 set -eu
@@ -38,10 +38,27 @@ fi
 cp "dist/cache/$YTDLP_ASSET" AppDir/usr/bin/yt-dlp
 chmod 755 AppDir/usr/bin/yt-dlp
 
-# Bundle host mpv + every lib ldd resolves (except ld-linux/libc: the
-# loader and libc must come from the target system). Best effort:
-# AppRun tests the bundled copy and falls back to a system mpv.
-if command -v mpv >/dev/null 2>&1; then
+# Bundle mpv + every lib it needs (except ld-linux/libc: the loader and
+# libc must come from the target system). Preferred source:
+# dist/cache/mpv-oldglibc (see fetch_mpv_bundle.sh) — mpv built against
+# glibc 2.35 (Ubuntu 22.04), so the AppImage runs on any distro with
+# glibc >= 2.35. Fallback: the build host's mpv (needs host glibc).
+# Best effort either way: AppRun tests the bundled copy and falls
+# back to a system mpv.
+if [ -x dist/cache/mpv-oldglibc/bin/mpv ]; then
+    echo "bundling old-glibc mpv + libs (dist/cache/mpv-oldglibc) ..."
+    mkdir -p AppDir/usr/lib
+    rm -f AppDir/usr/bin/mpv
+    rm -f AppDir/usr/lib/*.so*
+    cp -L dist/cache/mpv-oldglibc/bin/mpv AppDir/usr/bin/mpv
+    chmod 755 AppDir/usr/bin/mpv
+    cp -a dist/cache/mpv-oldglibc/lib/. AppDir/usr/lib/
+    if LD_LIBRARY_PATH="$PWD/AppDir/usr/lib" AppDir/usr/bin/mpv --version >/dev/null 2>&1; then
+        echo "bundled old-glibc mpv works ($(du -sh AppDir/usr/lib | cut -f1) of libs)"
+    else
+        echo "warning: bundled old-glibc mpv did not start here; AppRun will fall back to system mpv" >&2
+    fi
+elif command -v mpv >/dev/null 2>&1; then
     echo "bundling mpv + libs ..."
     mkdir -p AppDir/usr/lib
     rm -f AppDir/usr/bin/mpv

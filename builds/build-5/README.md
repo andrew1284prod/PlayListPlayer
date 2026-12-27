@@ -23,11 +23,13 @@ mode/remove, middle-click pause).
 ## Install
 
 There is one installer: the AppImage. It bundles the player binary,
-mpv (+ its shared libs) and yt-dlp, installs everything into user
+mpv built against glibc 2.35 (+ its shared libs) and yt-dlp, installs everything into user
 space (`~/.local/share/playlistplayer`, launcher wrappers in
 `~/.local/bin` — no sudo, no package manager), then launches the
 player. Bundled mpv/yt-dlp are preferred; a system copy is the
 fallback if the bundled one won't start.
+The bundled mpv targets glibc >= 2.35; ./fetch_mpv_bundle.sh rebuilds it
+from an Ubuntu 22.04 sandbox (bwrap, no root).
 
 Host dependency: `ffmpeg`/`ffprobe` only — visualizer, waveform and
 metadata degrade without them, playback itself works. Optional:
@@ -67,7 +69,7 @@ hover-подсветкой, очередь-плейлист из mpv, настр
 колесо seek/громкость, ПКМ режим/удаление, СКМ пауза).
 
 Установка — только AppImage: она же установщик. Внутри — бинарь
-плеера, mpv (со своими либами) и yt-dlp; ставится всё в юзерспейс
+плеера, mpv (glibc 2.35, со своими либами) и yt-dlp; ставится всё в юзерспейс
 (`~/.local/share/playlistplayer`, обёртки-команды в `~/.local/bin`),
 без sudo и пакетного менеджера, потом плеер запускается.
 Бандл-mpv/yt-dlp в приоритете, системные — фолбэк. Зависимость
