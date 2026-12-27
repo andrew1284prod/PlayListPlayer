@@ -1,0 +1,6 @@
+{
+    "build": 6,
+    "version": "6.0.0",
+    "versionpreview": "Single AppImage installer with bundled mpv (glibc 2.35) + yt-dlp",
+    "versiontype": "build-6"
+}

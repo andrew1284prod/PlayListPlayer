@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PlaylistPlayer — terminal YouTube player</title>
+<style>
+  :root{--bg:#14060d;--panel:#1d0a14;--line:#7a2b4d;--txt:#f3d9e4;--dim:#b07d94;--acc:#ff8fbf;--ok:#9fe8b0;--bar:#3a1224}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  a{color:var(--acc)}
+  .wrap{max-width:920px;margin:0 auto;padding:24px 16px 64px}
+  .frame{border:1px solid var(--line);background:var(--panel);padding:0 0 14px}
+  .titlebar{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 12px;color:var(--dim);font-size:13px}
+  .body{padding:20px 22px 4px}
+  h1{font-size:22px;margin:0 0 4px;font-weight:400}
+  h1 .cursor{background:var(--acc);color:#14060d;padding:0 2px}
+  .sub{color:var(--dim);margin:0 0 18px}
+  .box{border:1px solid var(--line);padding:12px 14px;margin:16px 0;background:#180812}
+  .box h2{font-size:14px;margin:0 0 10px;color:var(--acc);font-weight:400}
+  ul{margin:0;padding-left:18px}
+  li::marker{content:"▸ "}
+  code{color:var(--ok)}
+  pre{margin:0;overflow-x:auto;color:var(--ok)}
+  .btn{display:inline-block;border:1px solid var(--acc);color:var(--acc);text-decoration:none;padding:8px 16px;margin:6px 8px 6px 0}
+  .btn:hover{background:var(--acc);color:#14060d}
+  img.shot{width:100%;border:1px solid var(--line);display:block}
+  .keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px 24px}
+  .keys b{color:var(--acc);font-weight:400}
+  .foot{color:var(--dim);font-size:13px;border-top:1px solid var(--line);margin-top:28px;padding-top:12px}
+  .bar{height:14px;background:var(--bar);position:relative;margin:10px 0}
+  .bar::after{content:"";position:absolute;inset:0;width:38%;background:var(--acc)}
+  @media(max-width:560px){.body{padding:16px 14px 4px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="frame">
+    <div class="titlebar"><span>[q] выход&nbsp;&nbsp;[*] настройки</span><span>режим: list · арт: disc · viz parec</span></div>
+    <div class="body">
+      <h1>PlaylistPlayer <span class="cursor">_</span></h1>
+      <p class="sub">Lightweight Linux terminal player for YouTube playlists.<br>
+      No browsers, no heavy GUIs, no background bloat. Just pure audio, visualization, the terminal, and your depression.</p>
+
+      <img class="shot" src="screenshot.png" alt="PlaylistPlayer TUI: spinning disc artwork, queue, transport controls">
+
+      <div class="box">
+        <h2>── install (one AppImage, that's it) ──</h2>
+        <pre>$ curl -LO https://github.com/andrew1284prod/PlayListPlayer/releases/latest/download/PlaylistPlayer-Build6-x86_64.AppImage
+$ chmod +x PlaylistPlayer-Build6-x86_64.AppImage
+$ ./PlaylistPlayer-Build6-x86_64.AppImage</pre>
+        <p style="margin:10px 0 0;color:var(--dim)">The AppImage <b>is</b> the installer: it bundles the player, mpv (glibc&nbsp;2.35 build,
+        runs on any distro with glibc ≥ 2.35) and yt-dlp, installs into user space — no sudo,
+        no package manager — then launches. Only host dep: ffmpeg/ffprobe (visualizer/waveform).
+        <code>--install-only</code> installs without launching.</p>
+        <p style="margin:14px 0 0">
+          <a class="btn" href="https://github.com/andrew1284prod/PlayListPlayer/releases/latest/download/PlaylistPlayer-Build6-x86_64.AppImage">▼ download build-6 AppImage</a>
+          <a class="btn" href="https://github.com/andrew1284prod/PlayListPlayer">github ↗</a>
+        </p>
+      </div>
+
+      <div class="box">
+        <h2>── inside ──</h2>
+        <ul>
+          <li>Go + tcell TUI, single static binary (build-6.0.0)</li>
+          <li>bundled mpv + yt-dlp — zero setup, system copies are fallback</li>
+          <li>spinning Braille disc, waveform (ffmpeg RMS, cached), synced lyrics</li>
+          <li>settings right in the TUI (<code>s</code>), self-updater (<code>plp-update</code>), uninstall from settings</li>
+          <li>after install: <code>plp</code> · <code>plp-config</code> · <code>plp-update</code></li>
+        </ul>
+        <div class="bar" title="progress"></div>
+      </div>
+
+      <div class="box">
+        <h2>── keys ──</h2>
+        <div class="keys">
+          <span><b>p</b> pause</span><span><b>n / b</b> next / prev</span>
+          <span><b>←/→</b> seek ±5s</span><span><b>↑/↓</b> queue</span>
+          <span><b>s</b> settings</span><span><b>t</b> log</span>
+          <span><b>Enter</b> play</span><span><b>?</b> help</span>
+          <span><b>q</b> quit</span><span><b>mouse</b> everywhere</span>
+        </div>
+      </div>
+
+      <p class="foot">build-6.0.0 · SHA-256 17b851412ced5d13… · AI-Assisted: ideas &amp; testing by Andrew1284prod, code by AI.</p>
+    </div>
+  </div>
+</div>
+</body>
+</html>
