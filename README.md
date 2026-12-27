@@ -5,6 +5,8 @@
 PlaylistPlayer is a lightweight terminal player for playing YouTube playlists.
 No browsers, no heavy GUIs, and no background bloat. Just pure audio, visualization, the terminal, and your depression.
 
+![PlaylistPlayer screenshot](screenshot.png)
+
 ## Build
 
 Current build: [build-5](builds/build-5/README.md) (`build-5.0.0`)
