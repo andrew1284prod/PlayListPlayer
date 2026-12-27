@@ -37,8 +37,11 @@ type resTheme struct {
 	accent2     tcell.Color
 	warn        tcell.Color
 	record      tcell.Color
+	recordDark  tcell.Color
 	recordLight tcell.Color
 	label       tcell.Color
+	labelC      tcell.Color
+	sheenC      tcell.Color
 	bgDark      tcell.Color
 	grad        []tcell.Color // 24 diagonal steps
 }
@@ -143,7 +146,7 @@ var playModes = []string{"list", "loop", "shuffle", "stop", "queue"}
 func NewApp(conf Config, initialURL string, startSettings bool) *App {
 	a := &App{
 		conf: conf, lang: conf.Lang, initialURL: initialURL,
-		screenName: "player", viz: NewVisualizer(), angle: 0, sphereYaw: 0.5,
+		screenName: "player", viz: NewVisualizer(), angle: 0.7, sphereYaw: 0.5,
 		attempts: map[retryKey]int{}, smoothed: make([]float64, nBands), peaks: make([]float64, nBands),
 		mode: "list", lyricsCh: make(chan lyricsResult, 4), waveCh: make(chan waveResult, 4),
 		dlCh: make(chan dlResult, 4), plCh: make(chan []Entry, 4), plPos: -1,
@@ -199,6 +202,9 @@ func (a *App) setupTheme(name string) {
 		accent2: hexColor(c.Accent2), warn: hexColor(c.Warn), record: hexColor(c.Record),
 		recordLight: hexColor(c.RecordLight), label: hexColor(c.Label), bgDark: hexColor(c.Bg),
 	}
+	rt.recordDark = hexColor(mixHex(c.Record, c.Fg, 0.28))
+	rt.labelC = hexColor(mixHex(c.Accent, c.Bg, 0.35))
+	rt.sheenC = hexColor(mixHex(c.RecordLight, "#ffffff", 0.45))
 	steps := 24
 	mid := mixHex(c.Bg, c.Accent, 0.18)
 	rt.grad = make([]tcell.Color, steps)
@@ -292,17 +298,17 @@ func (a *App) textCenter(y int, s string, fg tcell.Color, bold bool, maxW int) {
 func (a *App) zoneColor(zone int) tcell.Color {
 	switch zone {
 	case zoneDark:
-		return a.theme.record
+		return a.theme.recordDark
 	case zoneLight, zoneSphere:
 		return a.theme.recordLight
 	case zoneLabel:
-		return a.theme.label
+		return a.theme.labelC
 	case zoneSheen:
-		return a.theme.accent2
+		return a.theme.sheenC
 	case zoneMarker:
-		return a.theme.warn
+		return a.theme.accent2
 	case zoneHole:
-		return a.theme.muted
+		return a.theme.fg
 	}
 	return a.theme.fg
 }

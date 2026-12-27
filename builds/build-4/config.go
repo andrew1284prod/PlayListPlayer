@@ -14,7 +14,7 @@ import (
 
 const (
 	BuildName = "build-4"
-	Version   = "4.1.0"
+	Version   = "4.1.1"
 	taglineGH = "https://github.com/andrew1284prod/PlayListPlayer"
 )
 
@@ -339,7 +339,7 @@ func themeColors(name string) ThemeColors {
 	if !ok {
 		t = themes["catppuccin"]
 	}
-	t.RecordLight = mixHex(t.Record, "#ffffff", 0.38)
+	t.RecordLight = mixHex(t.Record, "#ffffff", 0.50)
 	if t.Bg2 == "" {
 		t.Bg2 = mixHex(t.Bg, t.Accent, 0.22)
 	}

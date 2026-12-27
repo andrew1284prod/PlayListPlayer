@@ -467,7 +467,17 @@ func (a *App) drawPlayer() {
 	}
 	footerH, topbarH := 1, 3
 	lyricsH, titleH, waveH, barH, buttonsH := 3, 2, 3, 1, 3
-	panelsH := maxInt(6, a.h*24/100)
+	dq0 := a.displayQueue()
+	panelsH := len(dq0) + 2
+	if panelsH < 6 {
+		panelsH = 6
+	}
+	if maxPanels := a.h * 30 / 100; panelsH > maxPanels {
+		panelsH = maxPanels
+	}
+	if panelsH < 4 {
+		panelsH = 4
+	}
 	artH := a.h - topbarH - lyricsH - titleH - waveH - barH - buttonsH - panelsH - footerH
 	if artH < 10 {
 		artH = 10
@@ -490,29 +500,18 @@ func (a *App) drawPlayer() {
 	if a.conf.Artwork == "sphere" {
 		rows = renderSphere(artCols, artRows, a.smoothed, a.sphereYaw)
 	} else {
-		discAngle := a.angle
-		if st.Duration > 0 {
-			discAngle += st.TimePos / st.Duration * 2 * mathPi
-		}
-		rows = renderDisc(artCols, artRows, discAngle)
+		rows = renderDisc(artCols, artRows, a.angle)
 	}
 	a.drawArtRows(artX, artY, rows)
 	a.recordBBox = &bbox{X: artX, Y: artY, W: artCols, H: artRows}
-	if a.hover != nil && a.hover.Kind == "disc" && artCols > 4 && artRows > 2 {
-		fg := a.theme.accent
-		top := []rune("┌" + strings.Repeat("─", artCols-2) + "┐")
-		for i, ch := range top {
-			a.cell(artX+i, artY, ch, fg, false)
-		}
-		bot := []rune("└" + strings.Repeat("─", artCols-2) + "┘")
-		for i, ch := range bot {
-			a.cell(artX+i, artY+artRows-1, ch, fg, false)
-		}
-		for yy := artY + 1; yy < artY+artRows-1; yy++ {
-			a.cell(artX, yy, '│', fg, false)
-			a.cell(artX+artCols-1, yy, '│', fg, false)
+	if a.conf.Artwork == "disc" {
+		_tx := artX + (artCols-3)/2
+		_ty := artY + artRows/2
+		for i, ch := range []rune("PLP") {
+			a.cellBg(_tx+i, _ty, ch, a.theme.bgDark, a.theme.labelC, true)
 		}
 	}
+	// no hover border around the disc: it clipped the artwork edges
 	// lyrics centered (prev/cur/next)
 	ly := artY + artRows
 	if len(a.lyricsLines) > 0 {

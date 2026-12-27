@@ -35,7 +35,7 @@ func discZone(u, v float64) int {
 	}
 	if r < 0.34 {
 		// circular label with a marker dot on its rim at angle 0
-		if (u-0.27)*(u-0.27)+v*v < 0.004 {
+		if (u-0.27)*(u-0.27)+v*v < 0.010 {
 			return zoneMarker
 		}
 		return zoneLabel
@@ -49,7 +49,7 @@ func discZone(u, v float64) int {
 		if diff < 0 {
 			diff += 2 * math.Pi
 		}
-		if diff < 0.45 || diff > 2*math.Pi-0.45 {
+		if diff < 0.25 || diff > 2*math.Pi-0.25 {
 			return zoneSheen
 		}
 		if r > 0.90 && (nd < 0.14 || nd > 2*math.Pi-0.14) {
@@ -154,9 +154,6 @@ func renderDiscDirect(cols, rows int, angle float64) [][]ArtCell {
 						sy = 160
 					}
 					zone := int(src[sy][sx])
-					if zone == zoneLabel && (sx+sy)%2 == 0 {
-						continue // hatched label: rotation visible in glyphs too
-					}
 					if zone == zoneNone || zone == zoneHole {
 						continue
 					}

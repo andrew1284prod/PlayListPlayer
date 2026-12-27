@@ -47,6 +47,7 @@ func (a *App) settingsRowsFor(conf *Config) []setRow {
 		{"restore_session", a.t("restore_session"), "toggle", onoff(conf.RestoreSession)},
 		{"theme", a.t("theme"), "cycle", conf.Theme},
 		{"artwork", a.t("artwork"), "cycle", conf.Artwork},
+		{"spin_speed", a.t("spin"), "slider", fmt.Sprintf("%.2fx", conf.SpinSpeed)},
 		{"language", a.t("language"), "cycle", langName(a.lang)},
 		{"reset", a.t("reset"), "action", "⟲"},
 		{"back", a.t("back"), "action", "↵"},
@@ -566,10 +567,9 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 			total, moved := a.dragging.Total, a.dragging.Moved
 			a.dragging = nil
 			insideNow := rb.contains(x, y)
-			if moved && a.conf.Artwork != "sphere" && a.engine != nil && a.engine.started &&
-				a.engine.Snapshot().Duration > 0 {
-				a.engine.Seek(total / (2 * mathPi) * a.engine.Snapshot().Duration)
-				a.angle = 0 // progress now reflects the new position
+			if moved && a.conf.Artwork != "sphere" && a.engine != nil && a.engine.started {
+				// one full manual turn = 10s of track (not the whole track)
+				a.engine.Seek(total / (2 * mathPi) * 10.0)
 			} else if !moved && insideNow && a.ensureEngine() {
 				a.engine.TogglePause()
 			}
@@ -715,8 +715,9 @@ func (a *App) tick(dt time.Duration) {
 	}
 	st := a.engine.Snapshot()
 	playing := !st.Paused && st.FileLoaded
-	// disc angle is progress-driven in draw (one revolution per track);
-	// a.angle is only the manual drag/keyboard offset.
+	if playing && a.dragging == nil {
+		a.angle += dt.Seconds() * (2 * mathPi / 1.8) * a.conf.SpinSpeed
+	}
 	if playing {
 		a.sphereYaw += dt.Seconds() * 0.5
 	}
