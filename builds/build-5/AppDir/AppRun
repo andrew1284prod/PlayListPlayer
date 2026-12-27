@@ -55,7 +55,7 @@ write_wrapper() {
 #!/bin/bash
 TARGET="$TARGET"
 DEPS="$DEPS"
-if [ -x "\$DEPS/bin/mpv" ] && "\$DEPS/bin/mpv" --version >/dev/null 2>&1; then
+if [ -x "\$DEPS/bin/mpv" ] && LD_LIBRARY_PATH="\$DEPS/lib" "\$DEPS/bin/mpv" --version >/dev/null 2>&1; then
     export PATH="\$DEPS/bin:\$PATH"
     export LD_LIBRARY_PATH="\$DEPS/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
 elif [ -x "\$DEPS/bin/yt-dlp" ]; then

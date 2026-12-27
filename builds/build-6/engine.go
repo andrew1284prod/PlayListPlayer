@@ -43,6 +43,7 @@ type MpvEngine struct {
 	state      EngineState
 	started    bool
 	proc       *exec.Cmd
+	procDone   chan error
 	conn       net.Conn
 	reader     *bufio.Reader
 	logFile    *os.File
@@ -144,10 +145,14 @@ func (e *MpvEngine) Start(url string) error {
 		return err
 	}
 	e.proc = cmd
+	e.procDone = make(chan error, 1)
+	go func() { e.procDone <- cmd.Wait() }()
 	deadline := time.Now().Add(8 * time.Second)
 	for time.Now().Before(deadline) {
-		if cmd.ProcessState != nil && cmd.ProcessState.Exited() {
-			return fmt.Errorf("mpv exited early with code %d (see ~/.cache/playlistplayer/mpv.log)", cmd.ProcessState.ExitCode())
+		select {
+		case err := <-e.procDone:
+			return fmt.Errorf("mpv exited early (%v; see ~/.cache/playlistplayer/mpv.log)", err)
+		default:
 		}
 		// non-blocking check via goroutine-free poll: try connect
 		conn, err := net.DialTimeout("unix", e.sockPath, 200*time.Millisecond)
@@ -193,8 +198,11 @@ func (e *MpvEngine) Stop() {
 		e.Command(1*time.Second, "quit")
 	}
 	if e.proc != nil && e.proc.Process != nil {
-		done := make(chan error, 1)
-		go func() { done <- e.proc.Wait() }()
+		done := e.procDone
+		if done == nil {
+			done = make(chan error, 1)
+			go func() { done <- e.proc.Wait() }()
+		}
 		select {
 		case <-done:
 		case <-time.After(2 * time.Second):
