@@ -191,6 +191,19 @@ func (a *App) drawButton(x, y, w int, label string, fg tcell.Color, invert bool)
 	return &bbox{X: x, Y: y, W: w, H: 3}
 }
 
+// volumeBarStr clamps vol to the 0..16 block range (mpv volume goes to 130).
+func volumeBarStr(label string, vol int) string {
+	volf := vol * 16 / 100
+	if volf < 0 {
+		volf = 0
+	}
+	if volf > 16 {
+		volf = 16
+	}
+	return fmt.Sprintf("%s [%s%s] %d%%", label, strings.Repeat("█", volf),
+		strings.Repeat("▒", 16-volf), vol)
+}
+
 func (a *App) drawPlayer() {
 	a.screen.Clear()
 	a.drawGradient()
@@ -394,9 +407,7 @@ func (a *App) drawPlayer() {
 	if a.engine != nil && a.engine.started {
 		vol = int(st.Volume + 0.5)
 	}
-	volf := vol * 16 / 100
-	volS := fmt.Sprintf("%s [%s%s] %d%%", a.t("volume_bar"), strings.Repeat("█", volf),
-		strings.Repeat("▒", 16-volf), vol)
+	volS := volumeBarStr(a.t("volume_bar"), vol)
 	a.text(maxInt(bx+totalBW+2, a.w-2-runeLen(volS)), btnY+1, volS, a.theme.fg, false)
 	// queue panel (mpd playlist mirror), full width
 	py := btnY + buttonsH

@@ -161,6 +161,20 @@ func TestLyricsParseAndIndex(t *testing.T) {
 	}
 }
 
+func TestVolumeBarClamp(t *testing.T) {
+	// regression: volume >100 (up to 130) used to panic with negative Repeat
+	for _, vol := range []int{-10, 0, 50, 100, 130, 200} {
+		s := volumeBarStr("VOLUME BAR", vol)
+		if !strings.Contains(s, "VOLUME BAR [") {
+			t.Fatalf("vol=%d: bad bar %q", vol, s)
+		}
+	}
+	s := volumeBarStr("VOLUME BAR", 130)
+	if strings.Count(s, "█") != 16 || strings.Contains(s, "▒") {
+		t.Fatalf("vol=130 should clamp to 16 blocks, got %q", s)
+	}
+}
+
 func TestSnapshotRoundtrip(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

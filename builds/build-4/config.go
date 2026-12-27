@@ -14,7 +14,7 @@ import (
 
 const (
 	BuildName = "build-4"
-	Version   = "4.0.0"
+	Version   = "4.0.1"
 	taglineGH = "https://github.com/andrew1284prod/PlayListPlayer"
 )
 
