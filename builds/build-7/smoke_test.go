@@ -88,9 +88,13 @@ func TestComputeBandsSine(t *testing.T) {
 			top = i
 		}
 	}
-	// 440 Hz sits in the 350-500 Hz band (index 6)
-	if top != 6 {
-		t.Fatalf("top band for 440Hz = %d (%.2f), want 6; levels=%v", top, levels[top], levels)
+	// 440 Hz must land in the log band containing it
+	want := 0
+	for want < nBands && (440 < bandEdges[want] || 440 >= bandEdges[want+1]) {
+		want++
+	}
+	if top != want {
+		t.Fatalf("top band for 440Hz = %d (%.2f), want %d; levels=%v", top, levels[top], want, levels)
 	}
 }
 

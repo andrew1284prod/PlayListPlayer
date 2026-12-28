@@ -522,18 +522,79 @@ func (a *App) drawMini() {
 	a.textMax(0, a.h-1, footer, a.theme.muted, false, a.w)
 }
 
-// drawVizLayer draws the full-width visualizer layer directly under the
-// artwork: one column per screen cell, heights interpolated from the
-// smoothed bands, peak markers on top. Styles: bars, segments, spectrum.
+func hexRGB255(s string) (int, int, int) {
+	s = strings.TrimPrefix(s, "#")
+	if len(s) != 6 {
+		return 128, 128, 128
+	}
+	v := func(i int) int {
+		n := 0
+		for _, ch := range s[i : i+2] {
+			n *= 16
+			switch {
+			case ch >= '0' && ch <= '9':
+				n += int(ch - '0')
+			case ch >= 'a' && ch <= 'f':
+				n += int(ch-'a') + 10
+			case ch >= 'A' && ch <= 'F':
+				n += int(ch-'A') + 10
+			}
+		}
+		return n
+	}
+	return v(0), v(2), v(4)
+}
+
+func lerpHexColor(c1, c2 string, t float64) tcell.Color {
+	if t < 0 {
+		t = 0
+	}
+	if t > 1 {
+		t = 1
+	}
+	r1, g1, b1 := hexRGB255(c1)
+	r2, g2, b2 := hexRGB255(c2)
+	mix := func(a, b int) int32 { return int32(float64(a) + (float64(b)-float64(a))*t) }
+	return tcell.NewRGBColor(mix(r1, r2), mix(g1, g2), mix(b1, b2))
+}
+
+// vizGradient maps bar depth 0..1 (bottom..top) onto the theme ramp:
+// accent2 -> accent -> warn.
+func (a *App) vizGradient(depth float64) tcell.Color {
+	c := a.theme.c
+	switch {
+	case depth < 0.55:
+		return lerpHexColor(c.Accent2, c.Accent, depth/0.55)
+	case depth < 0.85:
+		return lerpHexColor(c.Accent, c.Warn, (depth-0.55)/0.3)
+	default:
+		return lerpHexColor(c.Warn, c.Fg, (depth-0.85)/0.15)
+	}
+}
+
+// drawVizLayer draws the cava-style full-width bar layer directly under
+// the artwork: discrete vertical bars (bar + gap) mapped log-wise from
+// the bands, gradient along each bar, peak dots held on top.
+// Styles: bars (cava), segments (gapped rows), spectrum (height colors).
 func (a *App) drawVizLayer(y, h int) {
-	if h <= 0 || a.w <= 2 {
+	if h <= 0 || a.w <= 8 {
 		return
 	}
 	style := a.conf.VizStyle
-	for x := 0; x < a.w; x++ {
+	barW, gap := 2, 1
+	if a.w < 120 {
+		barW = 1
+	}
+	nBars := (a.w + gap) / (barW + gap)
+	boost := func(v float64) float64 {
+		// gamma/gain: raw band levels decay fast with frequency; without
+		// this the right (high) half would sit at zero forever
+		return math.Min(1, math.Pow(math.Max(0, math.Min(1, v)), 0.4)*1.9)
+	}
+	for i := 0; i < nBars; i++ {
 		pos := 0.0
-		if a.w > 1 {
-			pos = float64(x) / float64(a.w-1) * float64(nBands-1)
+		if nBars > 1 {
+			pos = float64(i) / float64(nBars-1) * float64(nBands-1)
 		}
 		lo := int(pos)
 		hi := lo + 1
@@ -541,46 +602,50 @@ func (a *App) drawVizLayer(y, h int) {
 			hi = nBands - 1
 		}
 		frac := pos - float64(lo)
-		lvl := a.smoothed[lo]*(1-frac) + a.smoothed[hi]*frac
-		peak := a.peaks[lo]*(1-frac) + a.peaks[hi]*frac
-		// gamma: raw band levels decay fast with frequency; without this
-		// the right (high) half of the layer would sit at zero forever
-		lvl = math.Min(1, math.Pow(math.Max(0, math.Min(1, lvl)), 0.4)*1.9)
-		peak = math.Min(1, math.Pow(math.Max(0, math.Min(1, peak)), 0.4)*1.9)
-		bh := int(lvl*float64(h) + 0.5)
-		if bh > h {
-			bh = h
+		lvl := boost(a.smoothed[lo]*(1-frac) + a.smoothed[hi]*frac)
+		peak := boost(a.peaks[lo]*(1-frac) + a.peaks[hi]*frac)
+		bh := int(lvl*float64(h*2) + 0.5) // in half-rows
+		if bh > h*2 {
+			bh = h * 2
 		}
-		for r := 0; r < bh; r++ {
-			if style == "segments" && r%2 == 1 {
+		x0 := i * (barW + gap)
+		// Half-block pixels: 2 sub-rows per cell, truecolor gradient
+		// accent2 (bottom) -> accent -> warn (top) from the theme.
+		// A filled cell uses '▀' with fg=upper color, bg=lower color.
+		bh2 := bh
+		if lvl > 0 && bh2 == 0 {
+			bh2 = 1
+		}
+		for cellRow := 0; cellRow < h; cellRow++ {
+			subLow := cellRow * 2
+			if subLow >= bh2 {
+				break
+			}
+			if style == "segments" && cellRow%2 == 1 {
 				continue
 			}
-			row := y + h - 1 - r
-			depth := float64(r) / float64(maxInt(1, h))
-			fg := a.theme.muted
-			if style == "spectrum" {
+			row := y + h - 1 - cellRow
+			lowFilled := bh2 > subLow
+			highFilled := bh2 > subLow+1
+			loCol := a.vizGradient(float64(subLow) / float64(maxInt(1, h*2-1)))
+			hiCol := a.vizGradient(float64(subLow+1) / float64(maxInt(1, h*2-1)))
+			for xx := x0; xx < x0+barW && xx < a.w; xx++ {
 				switch {
-				case depth > 0.75:
-					fg = a.theme.warn
-				case depth > 0.45:
-					fg = a.theme.accent
-				default:
-					fg = a.theme.accent2
+				case lowFilled && highFilled:
+					a.cellBg(xx, row, '▀', hiCol, loCol, false)
+				case lowFilled:
+					a.cellBg(xx, row, '▄', loCol, a.theme.bgDark, false)
 				}
-			} else if depth > 0.75 {
-				fg = a.theme.accent
-			} else if depth > 0.35 {
-				fg = a.theme.accent2
 			}
-			ch := '█'
-			if style == "segments" {
-				ch = '▮'
-			}
-			a.cell(x, row, ch, fg, false)
 		}
-		ph := int(peak*float64(h) + 0.5)
-		if ph > bh && ph > 0 && ph <= h {
-			a.cell(x, y+h-ph, '▔', a.theme.warn, false)
+		ph2 := int(peak*float64(h*2) + 0.5)
+		if ph2 > bh2 && ph2 > 0 {
+			prow := y + h - 1 - (ph2-1)/2
+			if prow >= y && prow < y+h {
+				for xx := x0; xx < x0+barW && xx < a.w; xx++ {
+					a.cellBg(xx, prow, '▀', a.theme.warn, a.theme.bgDark, false)
+				}
+			}
 		}
 	}
 }
@@ -633,12 +698,12 @@ func (a *App) drawPlayer() {
 	if panelsH < 4 {
 		panelsH = 4
 	}
-	vizH := 7
+	vizH := 9
 	if a.h < 45 {
-		vizH = 5
+		vizH = 6
 	}
 	if a.h < 38 {
-		vizH = 3
+		vizH = 4
 	}
 	artH := a.h - topbarH - titleH - vizH - waveH - barH - buttonsH - panelsH - footerH
 	if artH < 10 {

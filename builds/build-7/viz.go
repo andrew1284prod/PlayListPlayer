@@ -20,14 +20,24 @@ import (
 const (
 	sampleRate = 22050
 	chunkSz    = 1024
-	nBands     = 16
+	nBands     = 64
 )
 
-var bandEdges = []float64{30, 50, 80, 120, 180, 250, 350, 500, 700, 1000, 1400, 2000, 2800, 4000, 5600, 8000, 12000}
+// Log-spaced band edges 30..12000 Hz (cava-style: many thin bars mapped
+// across the width need finer bands than the old 16-band spectrum).
+var bandEdges = makeBandEdges()
+
+func makeBandEdges() []float64 {
+	out := make([]float64, nBands+1)
+	for i := range out {
+		out[i] = 30 * math.Pow(12000.0/30.0, float64(i)/float64(nBands))
+	}
+	return out
+}
 
 func dbLevel(power float64) float64 {
 	db := 10 * math.Log10(power+1e-12)
-	v := (db + 52) / 40
+	v := (db + 44) / 34
 	if v < 0 {
 		return 0
 	}
