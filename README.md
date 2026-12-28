@@ -2,6 +2,8 @@
 
 **ENG**
 
+> **⚠ Experimental:** The Go rewrite is currently experimental and may contain a large number of bugs.
+
 PlaylistPlayer is a lightweight terminal player for playing YouTube playlists.
 No browsers, no heavy GUIs, and no background bloat. Just pure audio, visualization, the terminal, and your depression.
 
@@ -33,6 +35,8 @@ Commands after install: `plp` (player), `plp-config` (settings), `plp-update` (u
 ---
 
 **RU**
+
+> **⚠ Экспериментально:** Переделка на Go сейчас экспериментальная — багов может быть очень много.
 
 PlaylistPlayer — лёгкий терминальный плеер для плейлистов YouTube.
 Без браузеров, тяжёлых GUI и лишнего мусора в фоне. Только звук, визуализация, терминал и ваша депрессия.
