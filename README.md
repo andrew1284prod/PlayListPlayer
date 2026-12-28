@@ -9,7 +9,7 @@ No browsers, no heavy GUIs, and no background bloat. Just pure audio, visualizat
 
 ## Build
 
-Current build: [build-7](builds/build-7/README.md) (`build-7.0.0`)
+Current build: [build-6](builds/build-6/README.md) (`build-6.0.0`)
 
 - Go + tcell TUI, static binary
 - mpv + yt-dlp + ffmpeg/parec/ffprobe for playback, metadata, waveform and visualizer
@@ -25,7 +25,7 @@ and launches the player. Only host dependency: `ffmpeg`/`ffprobe`
 installs without launching.
 
 ```bash
-cd builds/build-7 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build7-x86_64.AppImage
+cd builds/build-6 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build6-x86_64.AppImage
 ```
 
 Commands after install: `plp` (player), `plp-config` (settings), `plp-update` (update).
@@ -39,7 +39,7 @@ PlaylistPlayer — лёгкий терминальный плеер для пл�
 
 ## Билд
 
-Актуальный билд: [build-7](builds/build-7/README.md) (`build-7.0.0`)
+Актуальный билд: [build-6](builds/build-6/README.md) (`build-6.0.0`)
 
 - Go + tcell TUI, статичный бинарник
 - mpv + yt-dlp + ffmpeg/parec/ffprobe для воспроизведения, метаданных, waveform и визуалайзера
@@ -54,7 +54,7 @@ AppImage — он же установщик: внутри бинарь плее�
 визуализатор/waveform/метаданные). `--install-only` — поставить без запуска.
 
 ```bash
-cd builds/build-7 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build7-x86_64.AppImage
+cd builds/build-6 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build6-x86_64.AppImage
 ```
 
 Команды после установки: `plp` (плеер), `plp-config` (настройки), `plp-update` (обновление).

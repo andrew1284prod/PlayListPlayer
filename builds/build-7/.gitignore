@@ -1,7 +1,0 @@
-dist/
-*.AppImage
-__pycache__/
-/plp
-AppDir/usr/bin/
-AppDir/usr/lib/
-AppDir/usr/share/playlistplayer/
