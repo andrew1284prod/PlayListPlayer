@@ -42,36 +42,38 @@
 <body>
 <div class="wrap">
   <div class="frame">
-    <div class="titlebar"><span>[q] выход&nbsp;&nbsp;[*] настройки</span><span>режим: list · арт: disc · viz parec</span></div>
+    <div class="titlebar">
+      <span id="titlebarHints">[q] exit&nbsp;&nbsp;[*] settings</span>
+      <span style="display:flex;gap:12px;align-items:center"><span id="titlebarMode">mode: list · art: disc · viz parec</span><button type="button" id="langBtn" class="mini" style="padding:2px 10px">RU</button></span>
+    </div>
     <div class="body">
       <h1>PlaylistPlayer <span class="cursor">_</span></h1>
-      <p class="sub">Lightweight Linux terminal player for YouTube playlists.<br>
+      <p class="sub" data-en-html="Lightweight Linux terminal player for YouTube playlists.<br>No browsers, no heavy GUIs, no background bloat. Just pure audio, visualization, the terminal, and your depression." data-ru-html="Лёгкий терминальный плеер для плейлистов YouTube.<br>Без браузеров, тяжёлых GUI и лишнего мусора в фоне. Только звук, визуализация, терминал и ваша депрессия.">Lightweight Linux terminal player for YouTube playlists.<br>
       No browsers, no heavy GUIs, no background bloat. Just pure audio, visualization, the terminal, and your depression.</p>
 
       <div class="box" style="border-color:#ff8fbf">
-        <h2>── ⚠ experimental / экспериментально ──</h2>
-        <p style="margin:0"><b>EN:</b> The Go rewrite is currently experimental and may contain a large number of bugs.<br>
-        <b>RU:</b> Переделка на Go сейчас экспериментальная — багов может быть очень много.</p>
+        <h2>── ⚠ <span data-en="experimental" data-ru="экспериментально">experimental</span> ──</h2>
+        <p style="margin:0" data-en-html="<b>Warning:</b> The Go rewrite is currently experimental and may contain a large number of bugs." data-ru-html="<b>Внимание:</b> Переделка на Go сейчас экспериментальная — багов может быть очень много."><b>Warning:</b> The Go rewrite is currently experimental and may contain a large number of bugs.</p>
       </div>
 
       <img class="shot" src="screenshot.png" alt="PlaylistPlayer TUI: spinning disc artwork, queue, transport controls">
 
       <div class="box" id="demoBox">
-        <h2>── live demo (browser edition) ──</h2>
-        <p style="margin:0 0 10px;color:var(--dim)">This is the player, running right here in your browser.
+        <h2>── <span data-en="live demo (browser edition)" data-ru="лайв-демо (браузерная версия)">live demo (browser edition)</span> ──</h2>
+        <p style="margin:0 0 10px;color:var(--dim)" data-en-html="This is the player, running right here in your browser. Press play, drag the waveform, load your own file — same keys as the real TUI (<code>p</code>, <code>n</code>/<code>b</code>, <code>←/→</code>, <code>s</code> settings)." data-ru-html="Это тот же плеер, прямо в браузере. Жми play, тяни waveform, загружай свой файл — клавиши как в реальном TUI (<code>p</code>, <code>n</code>/<code>b</code>, <code>←/→</code>, <code>s</code> настройки).">This is the player, running right here in your browser.
         Press play, drag the waveform, load your own file — same keys as the real TUI (<code>p</code>, <code>n</code>/<code>b</code>, <code>←/→</code>, <code>s</code> settings).</p>
 
         <div id="plp" tabindex="0" style="border:1px solid var(--line);background:#160710;padding:12px;outline:none">
           <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--dim)">
-            <span><button type="button" id="quitBtn" class="mini">[q] выход</button> <button type="button" id="setBtn" class="mini">[*] настройки</button></span>
-            <span id="modeLine">режим: list · арт: disc · viz bars</span>
+            <span><button type="button" id="quitBtn" class="mini">[q] exit</button> <button type="button" id="setBtn" class="mini">[*] settings</button></span>
+            <span id="modeLine">mode: list · art: disc · viz bars</span>
           </div>
 
           <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:10px">
             <canvas id="disc" width="220" height="220" style="width:220px;height:220px;flex:0 0 auto"></canvas>
             <div style="flex:1 1 280px;min-width:240px">
               <div id="nowTitle" style="color:var(--acc);font-size:16px">— nothing loaded —</div>
-              <div id="nowArtist" style="color:var(--dim);font-size:13px">press play or drop an audio file anywhere on this box</div>
+              <div id="nowArtist" style="color:var(--dim);font-size:13px" data-en="press play or drop an audio file anywhere on this box" data-ru="нажми play или перетащи аудиофайл в этот блок">press play or drop an audio file anywhere on this box</div>
               <canvas id="viz" width="520" height="90" style="width:100%;height:90px;margin-top:10px"></canvas>
               <canvas id="wave" width="520" height="46" title="click/drag to seek" style="width:100%;height:46px;cursor:pointer;margin-top:4px"></canvas>
               <div style="display:flex;justify-content:space-between;font-size:13px;margin-top:2px">
@@ -81,12 +83,12 @@
                 <button type="button" id="prevBtn" class="mini">&lt;&lt;</button>
                 <button type="button" id="playBtn" class="mini" style="min-width:110px">▶ PLAY</button>
                 <button type="button" id="nextBtn" class="mini">&gt;&gt;</button>
-                <label style="color:var(--dim);font-size:13px">VOLUME <input id="vol" type="range" min="0" max="100" value="80" style="vertical-align:middle"> <span id="volVal">80%</span></label>
-                <label class="mini" for="fileIn" style="cursor:pointer">＋ load file</label>
+                <label style="color:var(--dim);font-size:13px"><span id="volLabel">VOLUME</span> <input id="vol" type="range" min="0" max="100" value="80" style="vertical-align:middle"> <span id="volVal">80%</span></label>
+                <label class="mini" for="fileIn" style="cursor:pointer" id="loadFileLabel">+ load file</label>
                 <input id="fileIn" type="file" accept="audio/*" multiple style="display:none">
               </div>
               <div id="settingsPanel" style="display:none;border:1px solid var(--line);padding:10px;margin-top:10px;font-size:13px">
-                <div style="color:var(--acc)">Настройки (web-demo)</div>
+                <div style="color:var(--acc)" id="settingsTitle">Settings (web-demo)</div>
                 <label>accent <select id="accentSel" style="background:#160710;color:var(--txt);border:1px solid var(--line)">
                   <option value="#ff8fbf">pink</option><option value="#8fd0ff">cyan</option><option value="#c89fff">purple</option><option value="#ffd98f">amber</option>
                 </select></label>
@@ -96,16 +98,16 @@
                 <label style="margin-left:12px">viz <select id="vizSel" style="background:#160710;color:var(--txt);border:1px solid var(--line)">
                   <option value="bars">bars</option><option value="wave">wave</option>
                 </select></label>
-                <div style="color:var(--dim);margin-top:6px">s / Esc — close · the real app keeps these in <code>~/.config/playlistplayer</code></div>
+                <div style="color:var(--dim);margin-top:6px" id="settingsHint">s / Esc — close · the real app keeps these in <code>~/.config/playlistplayer</code></div>
               </div>
               <div id="logLine" style="color:var(--ok);font-size:12px;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">[mpv] idle — queue ready</div>
             </div>
           </div>
 
           <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:8px">
-            <div style="color:var(--dim);font-size:13px">ОЧЕРЕДЬ · <span id="qSrc">web</span> [<span id="qCount">0</span>] — click = play, ↑/↓ = queue</div>
+            <div style="color:var(--dim);font-size:13px"><span id="queueLabel">QUEUE</span> · <span id="qSrc">web</span> [<span id="qCount">0</span>] — <span id="queueHint">click = play, ↑/↓ = queue</span></div>
             <ol id="queue" style="margin:8px 0 0;padding-left:26px"></ol>
-            <div style="color:var(--dim);font-size:12px;margin-top:6px">клик — выбор · p пауза · n/b след/пред · ←/→ ±5s · s настройки · q выход</div>
+            <div style="color:var(--dim);font-size:12px;margin-top:6px" id="queueKeys">click — select · p pause · n/b next/prev · ←/→ ±5s · s settings · q quit</div>
           </div>
         </div>
 
@@ -115,27 +117,27 @@
           <button type="button" id="ytBtn" class="btn" style="margin:0">▶ load youtube</button>
         </div>
         <div id="ytWrap" style="display:none;margin-top:10px"><iframe id="ytFrame" width="100%" height="300" style="border:1px solid var(--line)" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen title="YouTube embed"></iframe></div>
-        <p style="color:var(--dim);font-size:12px;margin:8px 0 0">YouTube itself plays in the embed above (browser rules); queued demo tracks and your files play in the player itself. The desktop app streams YouTube audio via mpv+yt-dlp — no browser at all.</p>
+        <p style="color:var(--dim);font-size:12px;margin:8px 0 0" data-en="YouTube itself plays in the embed above (browser rules); queued demo tracks and your files play in the player itself. The desktop app streams YouTube audio via mpv+yt-dlp — no browser at all." data-ru="Сам YouTube играет во встроенном плеере выше (правила браузера); демо-треки из очереди и ваши файлы играют прямо в плеере. Десктопное приложение стримит аудио с YouTube через mpv+yt-dlp — вообще без браузера.">YouTube itself plays in the embed above (browser rules); queued demo tracks and your files play in the player itself. The desktop app streams YouTube audio via mpv+yt-dlp — no browser at all.</p>
       </div>
 
       <div class="box">
-        <h2>── install (one AppImage, that's it) ──</h2>
+        <h2>── <span data-en="install (one AppImage, that's it)" data-ru="установка (один AppImage — и всё)">install (one AppImage, that's it)</span> ──</h2>
         <pre>$ curl -LO https://github.com/andrew1284prod/PlayListPlayer/releases/latest/download/PlaylistPlayer-Build7-x86_64.AppImage
 $ chmod +x PlaylistPlayer-Build7-x86_64.AppImage
 $ ./PlaylistPlayer-Build7-x86_64.AppImage</pre>
-        <p style="margin:10px 0 0;color:var(--dim)">The AppImage <b>is</b> the installer: it bundles the player, mpv (glibc&nbsp;2.35 build,
+        <p style="margin:10px 0 0;color:var(--dim)" data-en-html="The AppImage <b>is</b> the installer: it bundles the player, mpv (glibc&nbsp;2.35 build, runs on any distro with glibc ≥ 2.35) and yt-dlp, installs into user space — no sudo, no package manager — then launches. Only host dep: ffmpeg/ffprobe (visualizer/waveform). <code>--install-only</code> installs without launching." data-ru-html="AppImage — он же установщик: внутри плеер, mpv (сборка под glibc&nbsp;2.35, работает на любом дистре с glibc ≥ 2.35) и yt-dlp; ставит всё в юзерспейс — без sudo и пакетного менеджера — и запускает. Единственная зависимость хоста: ffmpeg/ffprobe (визуализатор/waveform). <code>--install-only</code> — только установка, без запуска.">The AppImage <b>is</b> the installer: it bundles the player, mpv (glibc&nbsp;2.35 build,
         runs on any distro with glibc ≥ 2.35) and yt-dlp, installs into user space — no sudo,
         no package manager — then launches. Only host dep: ffmpeg/ffprobe (visualizer/waveform).
         <code>--install-only</code> installs without launching.</p>
         <p style="margin:14px 0 0">
-          <a class="btn" href="https://github.com/andrew1284prod/PlayListPlayer/releases/latest/download/PlaylistPlayer-Build7-x86_64.AppImage">▼ download build-7 AppImage</a>
+          <a class="btn" id="dlBtn" href="https://github.com/andrew1284prod/PlayListPlayer/releases/latest/download/PlaylistPlayer-Build7-x86_64.AppImage">▼ download build-7 AppImage</a>
           <a class="btn" href="https://github.com/andrew1284prod/PlayListPlayer">github ↗</a>
         </p>
       </div>
 
       <div class="box">
-        <h2>── inside ──</h2>
-        <ul>
+        <h2>── <span data-en="inside" data-ru="что внутри">inside</span> ──</h2>
+        <ul id="insideList" data-en-html="<li>Go + tcell TUI, single static binary (build-7.0.0)</li><li>cava 1.0 visualizer (exact core port, 44.1 kHz stereo) under the disc, pause-on-unfocus</li><li>bundled mpv + yt-dlp — zero setup, system copies are fallback</li><li>spinning Braille disc, waveform (ffmpeg RMS, cached), synced lyrics</li><li>settings right in the TUI (<code>s</code>), self-updater (<code>plp-update</code>), uninstall from settings</li><li>after install: <code>plp</code> · <code>plp-config</code> · <code>plp-update</code></li>" data-ru-html="<li>Go + tcell TUI, один статичный бинарник (build-7.0.0)</li><li>визуализатор cava 1.0 (точный порт ядра, 44.1 kHz stereo) под диском, пауза при потере фокуса</li><li>в комплекте mpv + yt-dlp — нулевая настройка, системные копии как запасной вариант</li><li>крутящийся Braille-диск, waveform (ffmpeg RMS, кэш), синхронные тексты</li><li>настройки прямо в TUI (<code>s</code>), self-updater (<code>plp-update</code>), удаление из настроек</li><li>после установки: <code>plp</code> · <code>plp-config</code> · <code>plp-update</code></li>">
           <li>Go + tcell TUI, single static binary (build-7.0.0)</li>
           <li>cava 1.0 visualizer (exact core port, 44.1 kHz stereo) under the disc, pause-on-unfocus</li>
           <li>bundled mpv + yt-dlp — zero setup, system copies are fallback</li>
@@ -147,8 +149,8 @@ $ ./PlaylistPlayer-Build7-x86_64.AppImage</pre>
       </div>
 
       <div class="box">
-        <h2>── keys ──</h2>
-        <div class="keys">
+        <h2>── <span data-en="keys" data-ru="клавиши">keys</span> ──</h2>
+        <div class="keys" id="keysList" data-en-html="<span><b>p</b> pause</span><span><b>n / b</b> next / prev</span><span><b>←/→</b> seek ±5s</span><span><b>↑/↓</b> queue</span><span><b>s</b> settings</span><span><b>t</b> log</span><span><b>Enter</b> play</span><span><b>?</b> help</span><span><b>q</b> quit</span><span><b>mouse</b> everywhere</span>" data-ru-html="<span><b>p</b> пауза</span><span><b>n / b</b> след. / пред.</span><span><b>←/→</b> перемотка ±5с</span><span><b>↑/↓</b> очередь</span><span><b>s</b> настройки</span><span><b>t</b> лог</span><span><b>Enter</b> играть</span><span><b>?</b> помощь</span><span><b>q</b> выход</span><span><b>мышь</b> везде</span>">
           <span><b>p</b> pause</span><span><b>n / b</b> next / prev</span>
           <span><b>←/→</b> seek ±5s</span><span><b>↑/↓</b> queue</span>
           <span><b>s</b> settings</span><span><b>t</b> log</span>
@@ -157,7 +159,7 @@ $ ./PlaylistPlayer-Build7-x86_64.AppImage</pre>
         </div>
       </div>
 
-      <p class="foot">build-7.0.0 · SHA-256 09fbcf4cb281c5e3… · AI-Assisted: ideas &amp; testing by Andrew1284prod, code by AI.</p>
+      <p class="foot" data-en-html="build-7.0.0 · SHA-256 09fbcf4cb281c5e3… · AI-Assisted: ideas &amp; testing by Andrew1284prod, code by AI." data-ru-html="build-7.0.0 · SHA-256 09fbcf4cb281c5e3… · AI-ассистировано: идеи и тесты — Andrew1284prod, код — ИИ.">build-7.0.0 · SHA-256 09fbcf4cb281c5e3… · AI-Assisted: ideas &amp; testing by Andrew1284prod, code by AI.</p>
     </div>
   </div>
 </div>
@@ -165,6 +167,82 @@ $ ./PlaylistPlayer-Build7-x86_64.AppImage</pre>
 (function(){
 "use strict";
 var $=function(id){return document.getElementById(id)};
+
+var LANG="en";
+var I18N={
+  en:{
+    langBtn:"RU", titlebarHints:"[q] exit&nbsp;&nbsp;[*] settings",
+    mode:function(art,viz){return "mode: list · art: "+art+" · viz "+viz;},
+    modeParec:function(){return "mode: list · art: disc · viz parec";},
+    nothing:"— nothing loaded —",
+    pressPlay:"press play or drop an audio file anywhere on this box",
+    play:"▶ PLAY", pause:"❚❚ PAUSE",
+    volume:"VOLUME", loadFile:"+ load file",
+    settingsTitle:"Settings (web-demo)",
+    settingsHint:'s / Esc — close · the real app keeps these in <code>~/.config/playlistplayer</code>',
+    queue:"QUEUE", queueHint:"click = play, ↑/↓ = queue",
+    queueKeys:"click — select · p pause · n/b next/prev · ←/→ ±5s · s settings · q quit",
+    ytPlaceholder:"youtube url or video id — e.g. https://www.youtube.com/watch?v=…",
+    ytBtn:"▶ load youtube",
+    dlBtn:"▼ download build-7 AppImage",
+    logIdle:"idle — queue ready", logLoading:"loading: ", logBlocked:"play blocked (",
+    logBlocked2:") — press play", logResume:"resume", logPause:"pause",
+    logStopped:"stopped (in the real app q quits)", logSettings:"settings open (draft — Esc cancels in the real app)",
+    logReady:"ready: ", logErr:"error loading track (network?) — try a local file"
+  },
+  ru:{
+    langBtn:"EN", titlebarHints:"[q] выход&nbsp;&nbsp;[*] настройки",
+    mode:function(art,viz){return "режим: list · арт: "+art+" · viz "+viz;},
+    modeParec:function(){return "режим: list · арт: disc · viz parec";},
+    nothing:"— ничего не загружено —",
+    pressPlay:"нажми play или перетащи аудиофайл в этот блок",
+    play:"▶ ИГРАТЬ", pause:"❚❚ ПАУЗА",
+    volume:"ГРОМКОСТЬ", loadFile:"+ загрузить файл",
+    settingsTitle:"Настройки (web-demo)",
+    settingsHint:'s / Esc — закрыть · в реальном приложении это хранится в <code>~/.config/playlistplayer</code>',
+    queue:"ОЧЕРЕДЬ", queueHint:"клик = играть, ↑/↓ = очередь",
+    queueKeys:"клик — выбор · p пауза · n/b след/пред · ←/→ ±5с · s настройки · q выход",
+    ytPlaceholder:"ссылка на youtube или id видео — напр. https://www.youtube.com/watch?v=…",
+    ytBtn:"▶ загрузить youtube",
+    dlBtn:"▼ скачать build-7 AppImage",
+    logIdle:"ожидание — очередь готова", logLoading:"загрузка: ", logBlocked:"воспроизведение заблокировано (",
+    logBlocked2:") — нажми play", logResume:"продолжить", logPause:"пауза",
+    logStopped:"остановлено (в реальном приложении q — выход)", logSettings:"настройки открыты (черновик — в реальном приложении Esc отменяет)",
+    logReady:"готово: ", logErr:"ошибка загрузки трека (сеть?) — попробуй локальный файл"
+  }
+};
+function t(){ return I18N[LANG]; }
+function detectLang(){
+  var saved=null; try{ saved=localStorage.getItem("plp-lang"); }catch(e){}
+  if(saved==="ru"||saved==="en") return saved;
+  var langs=(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||navigator.userLanguage||"en"]);
+  for(var i=0;i<langs.length;i++){ if(String(langs[i]).toLowerCase().indexOf("ru")===0) return "ru"; }
+  return "en";
+}
+function applyLang(){
+  var d=t();
+  document.documentElement.lang=LANG;
+  $("langBtn").textContent=d.langBtn;
+  $("titlebarHints").innerHTML=d.titlebarHints;
+  $("titlebarMode").textContent=cur<0?d.modeParec():d.mode(art,vizMode);
+  $("quitBtn").textContent=LANG==="ru"?"[q] выход":"[q] exit";
+  $("setBtn").textContent=LANG==="ru"?"[*] настройки":"[*] settings";
+  $("volLabel").textContent=d.volume;
+  $("loadFileLabel").textContent=d.loadFile;
+  $("settingsTitle").textContent=d.settingsTitle;
+  $("settingsHint").innerHTML=d.settingsHint;
+  $("queueLabel").textContent=d.queue;
+  $("queueHint").textContent=d.queueHint;
+  $("queueKeys").textContent=d.queueKeys;
+  $("ytIn").placeholder=d.ytPlaceholder;
+  $("ytBtn").textContent=d.ytBtn;
+  $("dlBtn").textContent=d.dlBtn;
+  $("modeLine").textContent=d.mode(art,vizMode);
+  $("playBtn").textContent=(audio.paused||cur<0)?d.play:d.pause;
+  if(cur<0){ $("nowTitle").textContent=d.nothing; $("nowArtist").textContent=d.pressPlay; $("logLine").textContent="[mpv] "+d.logIdle; }
+  document.querySelectorAll("[data-en]").forEach(function(el){ var v=el.getAttribute("data-"+LANG); if(v!==null) el.textContent=v; });
+  document.querySelectorAll("[data-en-html]").forEach(function(el){ var v=el.getAttribute("data-"+LANG+"-html"); if(v!==null) el.innerHTML=v; });
+}
 var audio=new Audio(); audio.preload="metadata";
 var tracks=[
  {title:"SoundHelix Song 1 (demo)",artist:"T. Schürger — soundhelix.com",src:"https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3"},
@@ -212,27 +290,27 @@ function drawWavePattern(seed){
 }
 function load(i,play){
   if(i<0||i>=tracks.length) return;
-  cur=i; var t=tracks[i];
+  cur=i; var tr=tracks[i];
   /* Remote demo tracks are played straight (no WebAudio graph: their
      servers send no CORS headers, and a media-element source would
      mute them). Local blob: files go through the analyser instead.
      If the element was already hijacked by the graph, rebuild it. */
-  var isBlob=t.src.indexOf("blob:")===0;
+  var isBlob=tr.src.indexOf("blob:")===0;
   if(actx&&!isBlob){ var v=audio.volume; audio=new Audio(); audio.volume=v; bindAudio(); actx=null; analyser=null; mediaOk=false; }
   if(isBlob){ ensureAudio(); if(actx&&actx.state==="suspended") actx.resume(); }
-  audio.src=t.src; audio.load();
-  $("nowTitle").textContent=t.title;
-  $("nowArtist").textContent=t.artist||"local file";
-  $("playBtn").textContent="❚❚ PAUSE";
+  audio.src=tr.src; audio.load();
+  $("nowTitle").textContent=tr.title;
+  $("nowArtist").textContent=tr.artist||"local file";
+  $("playBtn").textContent=t().pause;
   drawWavePattern(i+1); renderQueue();
-  log("loading: "+t.title);
-  if(play!==false){ var p=audio.play(); if(p) p.catch(function(e){ log("play blocked ("+e.name+") — press play"); $("playBtn").textContent="▶ PLAY"; }); }
+  log(t().logLoading+tr.title);
+  if(play!==false){ var p=audio.play(); if(p) p.catch(function(e){ log(t().logBlocked+e.name+t().logBlocked2); $("playBtn").textContent=t().play; }); }
 }
 function toggle(){
   if(cur<0){ load(0,true); return; }
   if(actx&&actx.state==="suspended") actx.resume();
-  if(audio.paused){ audio.play(); $("playBtn").textContent="❚❚ PAUSE"; log("resume"); }
-  else{ audio.pause(); $("playBtn").textContent="▶ PLAY"; log("pause"); }
+  if(audio.paused){ audio.play(); $("playBtn").textContent=t().pause; log(t().logResume); }
+  else{ audio.pause(); $("playBtn").textContent=t().play; log(t().logPause); }
 }
 function step(d){ if(!tracks.length)return; var n=(cur+d+tracks.length)%tracks.length; load(n,true); }
 function seekBy(d){ if(cur<0)return; audio.currentTime=Math.max(0,Math.min(audio.duration||0,audio.currentTime+d)); }
@@ -240,23 +318,23 @@ function seekBy(d){ if(cur<0)return; audio.currentTime=Math.max(0,Math.min(audio
 $("playBtn").addEventListener("click",toggle);
 $("nextBtn").addEventListener("click",function(){step(1)});
 $("prevBtn").addEventListener("click",function(){step(-1)});
-$("quitBtn").addEventListener("click",function(){ audio.pause(); $("playBtn").textContent="▶ PLAY"; log("stopped (in the real app q quits)"); });
+$("quitBtn").addEventListener("click",function(){ audio.pause(); $("playBtn").textContent=t().play; log(t().logStopped); });
 $("setBtn").addEventListener("click",function(){ toggleSettings(); });
 function toggleSettings(force){
   settingsOpen=(force!==undefined)?force:!settingsOpen;
   $("settingsPanel").style.display=settingsOpen?"block":"none";
-  if(settingsOpen) log("settings open (draft — Esc cancels in the real app)");
+  if(settingsOpen) log(t().logSettings);
 }
 $("accentSel").addEventListener("change",function(e){ accent=e.target.value; document.documentElement.style.setProperty("--acc",accent); });
-$("artSel").addEventListener("change",function(e){ art=e.target.value; $("modeLine").textContent="режим: list · арт: "+art+" · viz "+vizMode; });
-$("vizSel").addEventListener("change",function(e){ vizMode=e.target.value; $("modeLine").textContent="режим: list · арт: "+art+" · viz "+vizMode; });
+$("artSel").addEventListener("change",function(e){ art=e.target.value; $("modeLine").textContent=t().mode(art,vizMode); $("titlebarMode").textContent=t().mode(art,vizMode); });
+$("vizSel").addEventListener("change",function(e){ vizMode=e.target.value; $("modeLine").textContent=t().mode(art,vizMode); $("titlebarMode").textContent=t().mode(art,vizMode); });
 $("vol").addEventListener("input",function(e){ audio.volume=e.target.value/100; $("volVal").textContent=e.target.value+"%"; });
 audio.volume=.8;
 
 function bindAudio(){
   audio.addEventListener("ended",function(){ step(1); });
-  audio.addEventListener("loadedmetadata",function(){ $("tDur").textContent=fmt(audio.duration); log("ready: "+fmt(audio.duration)); });
-  audio.addEventListener("error",function(){ log("error loading track (network?) — try a local file"); });
+  audio.addEventListener("loadedmetadata",function(){ $("tDur").textContent=fmt(audio.duration); log(t().logReady+fmt(audio.duration)); });
+  audio.addEventListener("error",function(){ if(cur>=0) log(t().logErr); });
 }
 bindAudio();
 
@@ -377,6 +455,9 @@ function loop(ts){
   if(cur>=0){ $("tCur").textContent="["+fmt(audio.currentTime)+"]"; if(audio.duration) $("tDur").textContent=fmt(audio.duration); }
   requestAnimationFrame(loop);
 }
+LANG=detectLang();
+$("langBtn").addEventListener("click",function(){ LANG=(LANG==="en"?"ru":"en"); try{localStorage.setItem("plp-lang",LANG);}catch(e){} applyLang(); });
+applyLang();
 renderQueue(); drawWavePattern(1); requestAnimationFrame(loop);
 })();
 </script>
