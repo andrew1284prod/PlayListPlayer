@@ -133,6 +133,7 @@ func pickAsset(rel *ghRelease, wantAppImage bool, goarch, uname string) string {
 	preferred := []string{}
 	if wantAppImage {
 		preferred = []string{
+			"PlaylistPlayer-Build7-" + uname + ".AppImage",
 			"PlaylistPlayer-Build6-" + uname + ".AppImage",
 			"PlaylistPlayer-" + uname + ".AppImage",
 			"plp-linux-" + goarch + ".AppImage",
