@@ -25,7 +25,8 @@ if [ "${PLP_APPIMAGE_OFFLINE:-0}" != "1" ] && command -v curl >/dev/null 2>&1; t
     if curl -fsSL --max-time 120 \
         "https://github.com/andrew1284prod/PlayListPlayer/releases/latest/download/plp-linux-$RELEASE_ARCH" \
         -o "$TARGET/plp.tmp" 2>/dev/null && [ -s "$TARGET/plp.tmp" ]; then
-        mv "$TARGET/plp.tmp" "$TARGET/plp"
+        chmod 755 "$TARGET/plp.tmp"
+        mv -f "$TARGET/plp.tmp" "$TARGET/plp"
         installed=1
     fi
     rm -f "$TARGET/plp.tmp"
@@ -35,15 +36,18 @@ if [ "$installed" != "1" ]; then
         echo "error: bundled binary missing: $BUNDLED_BIN/plp" >&2
         exit 1
     fi
-    cp "$BUNDLED_BIN/plp" "$TARGET/plp"
+    cp "$BUNDLED_BIN/plp" "$TARGET/plp.tmp"
+    chmod 755 "$TARGET/plp.tmp"
+    mv -f "$TARGET/plp.tmp" "$TARGET/plp"
 fi
-chmod 755 "$TARGET/plp"
+chmod 755 "$TARGET/plp" 2>/dev/null || true
 
 # Bundled deps next to the installed binary; launcher wrappers put them first in PATH.
 for dep in mpv yt-dlp; do
     if [ -f "$BUNDLED_BIN/$dep" ]; then
-        cp "$BUNDLED_BIN/$dep" "$DEPS/bin/$dep"
-        chmod 755 "$DEPS/bin/$dep"
+        cp "$BUNDLED_BIN/$dep" "$DEPS/bin/$dep.tmp"
+        chmod 755 "$DEPS/bin/$dep.tmp"
+        mv -f "$DEPS/bin/$dep.tmp" "$DEPS/bin/$dep"
     fi
 done
 if [ -d "$APPDIR/usr/lib" ]; then
@@ -116,7 +120,7 @@ fi
 
 command -v ffmpeg >/dev/null 2>&1 || echo "warning: ffmpeg/ffprobe not found, visualizer/waveform limited. $(distro_hint ffmpeg)" >&2
 
-echo "PlaylistPlayer build-6 installed to $TARGET (commands in $BIN)"
+echo "PlaylistPlayer build-7 installed to $TARGET (commands in $BIN)"
 
 if [ "${1:-}" = "--install-only" ]; then
     exit 0
