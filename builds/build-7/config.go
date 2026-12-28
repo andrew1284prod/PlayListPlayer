@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	BuildName = "build-6"
-	Version   = "6.0.0"
+	BuildName = "build-7"
+	Version   = "7.0.0"
 	taglineGH = "https://github.com/andrew1284prod/PlayListPlayer"
 )
 
