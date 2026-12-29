@@ -213,7 +213,7 @@ func doUpdate() int {
 	goarch := runtime.GOARCH
 	uname := unameArch()
 	apiClient := &http.Client{Timeout: 30 * time.Second}
-	client := &http.Client{Timeout: 15 * time.Minute}
+	client := &http.Client{Timeout: 30 * time.Minute}
 
 	url := ""
 	// Prefer release API discovery (adaptive to future asset names/installers).
