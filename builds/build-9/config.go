@@ -13,14 +13,14 @@ import (
 )
 
 const (
-	BuildName = "build-9-experimental"
-	Version   = "9.0.0-exp"
+	BuildName = "build-9"
+	Version   = "9.0.0"
 	taglineGH = "https://github.com/andrew1284prod/PlayListPlayer"
 )
 
 var (
 	appDir       string
-	githubRawURL = taglineGH + "/raw/refs/heads/main/builds/build-9-experimental/"
+	githubRawURL = taglineGH + "/raw/refs/heads/main/builds/build-9/"
 )
 
 func init() {
@@ -439,7 +439,7 @@ var stringsTable = map[string]map[string]string{
 		"engine": "Движок", "viz": "Визуалайзер", "volume": "Громкость",
 		"playlist": "Плейлист", "track": "Трек", "artist": "Артист", "album": "Альбом",
 		"hints":    "p пауза  n/b след/пред  ←/→ ±5s  ↑/↓ очередь  Enter играть  s настройки  t лог  ? справка  q выход",
-		"settings": "Настройки (build-7)", "back": "Назад к плееру",
+		"settings": "Настройки (build-9)", "back": "Назад к плееру",
 		"url": "Ссылка плейлиста (YouTube или файл)", "audio_format": "Формат скачивания (в tmp)",
 		"shuffle": "Случайный порядок", "loop": "Повтор плейлиста",
 		"prefetch": "Качать следующий трек заранее",
@@ -449,7 +449,7 @@ var stringsTable = map[string]map[string]string{
 		"uninstall": "Удалить plp с этого ПК", "uninstall_confirm": "Нажми Enter ещё раз — удалить plp (программу, команды, ярлык). Конфиг/кеш останутся.",
 		"uninstall_done": "plp удалён. Можно закрыть терминал.", "uninstall_err": "Ошибка удаления",
 		"saved": "Сохранено", "url_saved": "Ссылка сохранена", "edit_hint": "Enter подтвердить, Esc отмена",
-		"title": "PlaylistPlayer — build-7", "too_small": "Терминал слишком мал (минимум 90x32)",
+		"title": "PlaylistPlayer — build-9", "too_small": "Терминал слишком мал (минимум 90x32)",
 		"on": "вкл", "off": "выкл", "retrying": "Ошибка отрезка, повтор со свежей ссылкой",
 		"state_play": "Играет", "state_pause": "Пауза", "state_load": "Загрузка",
 		"apply_restart": "Применится после рестарта движка",
@@ -478,7 +478,7 @@ var stringsTable = map[string]map[string]string{
 		"engine": "Engine", "viz": "Visualizer", "volume": "Volume",
 		"playlist": "Playlist", "track": "Track", "artist": "Artist", "album": "Album",
 		"hints":    "p pause  n/b next/prev  L/R ±5s  U/D queue  Enter play  s settings  t log  ? help  q quit",
-		"settings": "Settings (build-7)", "back": "Back to player",
+		"settings": "Settings (build-9)", "back": "Back to player",
 		"url": "Playlist URL (YouTube or file)", "audio_format": "Download format (to tmp)",
 		"shuffle": "Shuffle", "loop": "Loop playlist",
 		"prefetch": "Prefetch next track",
@@ -488,7 +488,7 @@ var stringsTable = map[string]map[string]string{
 		"uninstall": "Uninstall plp from this PC", "uninstall_confirm": "Press Enter again to uninstall plp (app, commands, desktop entry). Config/cache will be kept.",
 		"uninstall_done": "plp uninstalled. You can close the terminal.", "uninstall_err": "Uninstall error",
 		"saved": "Saved", "url_saved": "URL saved", "edit_hint": "Enter confirm, Esc cancel",
-		"title": "PlaylistPlayer — build-7", "too_small": "Terminal too small (min 90x32)",
+		"title": "PlaylistPlayer — build-9", "too_small": "Terminal too small (min 90x32)",
 		"on": "on", "off": "off", "retrying": "Segment error, retrying with a fresh stream",
 		"state_play": "Playing", "state_pause": "Paused", "state_load": "Loading",
 		"apply_restart": "Applies after engine restart",

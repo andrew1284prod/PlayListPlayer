@@ -202,7 +202,7 @@ func (a *App) drawButton(x, y, w int, label string, fg tcell.Color, invert bool)
 	return &bbox{X: x, Y: y, W: w, H: 3}
 }
 
-// volumeBarStr clamps vol to the 0..16 block range (mpv volume goes to 130).
+// volumeBarStr clamps vol to the 0..16 block range (volume goes to 130).
 func volumeBarStr(label string, vol int) string {
 	volf := vol * 16 / 100
 	if volf < 0 {

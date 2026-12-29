@@ -1,15 +1,21 @@
 #!/bin/sh
-# Build the build-9-experimental AppImage: the single installer. Bundles the
-# Go binary and ytdlp-go (own lightweight YouTube extractor). No mpv and no
-# bundled libraries: playback uses host ffmpeg + a system PCM sink
-# (paplay/pacat, pw-cat or aplay).
-#   dist/PlaylistPlayer-Build9-experimental-<arch>.AppImage
+# Build the build-9 AppImage: the single installer. Bundles the Go binary
+# and ytdlp-go (own lightweight YouTube extractor). No mpv and no bundled
+# libraries: playback uses host ffmpeg + a system PCM sink (paplay/pacat,
+# pw-cat or aplay).
+#   dist/PlaylistPlayer-Build9-<arch>.AppImage
+#   dist/plp-linux-<goarch>          (updater asset)
 # Host deps: ffmpeg/ffprobe (playback, visualizer, waveform, metadata) and
 # one of paplay/pacat, pw-cat, aplay.
 set -eu
 cd "$(dirname "$0")"
 
 ARCH="${ARCH:-$(uname -m)}"
+case "$ARCH" in
+    aarch64|arm64) GOARCH=arm64 ;;
+    x86_64|amd64) GOARCH=amd64 ;;
+    *) GOARCH="$ARCH" ;;
+esac
 GO="$(command -v go || true)"
 if [ -z "$GO" ] && [ -x "$HOME/.local/go-sdk/bin/go" ]; then
     GO="$HOME/.local/go-sdk/bin/go"
@@ -23,6 +29,8 @@ fi
 mkdir -p dist AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/scalable/apps
 "$GO" build -trimpath -ldflags="-s -w" -o AppDir/usr/bin/plp .
 chmod 755 AppDir/AppRun AppDir/usr/bin/plp
+cp AppDir/usr/bin/plp "dist/plp-linux-$GOARCH"
+chmod 755 "dist/plp-linux-$GOARCH"
 
 # Bundle ytdlp-go (own extractor binary, cached in dist/cache).
 mkdir -p dist/cache
@@ -61,7 +69,8 @@ if [ -z "$TOOL" ]; then
     fi
 fi
 
-OUT="dist/PlaylistPlayer-Build9-experimental-$ARCH.AppImage"
+OUT="dist/PlaylistPlayer-Build9-$ARCH.AppImage"
 ARCH="$ARCH" "$TOOL" --appimage-extract-and-run AppDir "$OUT"
 chmod +x "$OUT"
 echo "built: $OUT ($(du -h "$OUT" | cut -f1))"
+echo "binary: dist/plp-linux-$GOARCH ($(du -h "dist/plp-linux-$GOARCH" | cut -f1))"

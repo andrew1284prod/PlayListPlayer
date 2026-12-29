@@ -1,0 +1,6 @@
+{
+  "build": 9,
+  "version": "9.0.0",
+  "versionpreview": "9.0.0: own playback engine (ffmpeg + system audio output, no mpv)",
+  "versiontype": "build-9"
+}

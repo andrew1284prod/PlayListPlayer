@@ -146,6 +146,7 @@ func pickAsset(rel *ghRelease, wantAppImage bool, goarch, uname string) string {
 	preferred := []string{}
 	if wantAppImage {
 		preferred = []string{
+			"PlaylistPlayer-Build9-" + uname + ".AppImage",
 			"PlaylistPlayer-Build8-" + uname + ".AppImage",
 			"PlaylistPlayer-Build7-" + uname + ".AppImage",
 			"PlaylistPlayer-Build6-" + uname + ".AppImage",
@@ -228,6 +229,9 @@ func doUpdate() int {
 	if url == "" {
 		if wantAppImage {
 			candidates := []string{
+				taglineGH + "/releases/latest/download/PlaylistPlayer-Build9-" + uname + ".AppImage",
+				taglineGH + "/releases/latest/download/PlaylistPlayer-Build8-" + uname + ".AppImage",
+				taglineGH + "/releases/latest/download/PlaylistPlayer-Build7-" + uname + ".AppImage",
 				taglineGH + "/releases/latest/download/PlaylistPlayer-Build6-" + uname + ".AppImage",
 				taglineGH + "/releases/latest/download/PlaylistPlayer-" + uname + ".AppImage",
 				taglineGH + "/releases/latest/download/plp-linux-" + goarch + ".AppImage",

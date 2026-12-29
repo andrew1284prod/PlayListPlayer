@@ -80,8 +80,8 @@ func firstAvailableSink() string {
 }
 
 // AudioEngine plays local files with ffmpeg (decoder) and a system PCM
-// sink (paplay/pacat, pw-cat, aplay). It exposes the same surface the UI
-// used with mpv, without an mpv process or socket.
+// sink (paplay/pacat, pw-cat, aplay), exposing a small snapshot-driven
+// surface to the UI.
 type AudioEngine struct {
 	conf *Config
 

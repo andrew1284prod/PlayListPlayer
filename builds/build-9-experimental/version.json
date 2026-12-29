@@ -1,6 +1,0 @@
-{
-  "build": 9,
-  "version": "9.0.0-exp",
-  "versionpreview": "9.0.0-exp: experimental ffmpeg decoder + system audio output (no mpv)",
-  "versiontype": "build-9-experimental"
-}

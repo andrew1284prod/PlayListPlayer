@@ -1,5 +1,5 @@
 #!/bin/sh
-# PlaylistPlayer build-9-experimental AppImage: THE installer.
+# PlaylistPlayer build-9 AppImage: THE installer.
 # Installs the bundled Go binary + ytdlp-go to ~/.local/share/playlistplayer,
 # writes launcher wrappers into ~/.local/bin (plp, plp-config, plp-update, ...),
 # then launches plp. Audio playback uses host ffmpeg + a system PCM output
@@ -13,6 +13,57 @@ BIN="${XDG_BIN_HOME:-$HOME/.local/bin}"
 DEPS="$TARGET/deps"
 
 mkdir -p "$TARGET" "$BIN" "$DEPS/bin"
+
+case "$(uname -m)" in
+    aarch64|arm64) RELEASE_ARCH=arm64 ;;
+    *) RELEASE_ARCH=amd64 ;;
+esac
+
+installed=0
+if [ "${PLP_APPIMAGE_OFFLINE:-0}" != "1" ] && command -v curl >/dev/null 2>&1; then
+    if curl -fsSL --max-time 120 \
+        "https://github.com/andrew1284prod/PlayListPlayer/releases/latest/download/plp-linux-$RELEASE_ARCH" \
+        -o "$TARGET/plp.tmp" 2>/dev/null && [ -s "$TARGET/plp.tmp" ]; then
+        chmod 755 "$TARGET/plp.tmp"
+        mv -f "$TARGET/plp.tmp" "$TARGET/plp"
+        installed=1
+    fi
+    rm -f "$TARGET/plp.tmp"
+fi
+if [ "$installed" != "1" ]; then
+    if [ ! -f "$BUNDLED_BIN/plp" ]; then
+        echo "error: bundled binary missing: $BUNDLED_BIN/plp" >&2
+        exit 1
+    fi
+    cp "$BUNDLED_BIN/plp" "$TARGET/plp.tmp"
+    chmod 755 "$TARGET/plp.tmp"
+    mv -f "$TARGET/plp.tmp" "$TARGET/plp"
+fi
+chmod 755 "$TARGET/plp" 2>/dev/null || true
+
+if [ -f "$BUNDLED_BIN/ytdlp-go" ]; then
+    cp "$BUNDLED_BIN/ytdlp-go" "$DEPS/bin/ytdlp-go.tmp"
+    chmod 755 "$DEPS/bin/ytdlp-go.tmp"
+    mv -f "$DEPS/bin/ytdlp-go.tmp" "$DEPS/bin/ytdlp-go"
+fi
+# build-9 has no bundled mpv or bundled libraries: drop stale copies.
+rm -rf "$DEPS/lib" "$DEPS/bin/mpv"
+
+write_wrapper() {
+    cat > "$BIN/$1" <<EOF_WRAP
+#!/bin/bash
+TARGET="$TARGET"
+DEPS="$DEPS"
+if [ -x "\$DEPS/bin/ytdlp-go" ]; then
+    export PATH="\$DEPS/bin:\$PATH"
+fi
+exec -a "\$0" "\$TARGET/plp" "\$@"
+EOF_WRAP
+    chmod 755 "$BIN/$1"
+}
+for name in plp plp-config plp-update playlist playlistconfig playlistupdate playlistupd; do
+    write_wrapper "$name"
+done
 
 distro_hint() {
     if [ -r /etc/os-release ]; then
@@ -30,39 +81,6 @@ distro_hint() {
         echo "install package '$1' with your distro package manager"
     fi
 }
-
-if [ ! -f "$BUNDLED_BIN/plp" ]; then
-    echo "error: bundled binary missing: $BUNDLED_BIN/plp" >&2
-    exit 1
-fi
-cp "$BUNDLED_BIN/plp" "$TARGET/plp.tmp"
-chmod 755 "$TARGET/plp.tmp"
-mv -f "$TARGET/plp.tmp" "$TARGET/plp"
-
-# Experimental build is local-only: no release download overwrite.
-if [ -f "$BUNDLED_BIN/ytdlp-go" ]; then
-    cp "$BUNDLED_BIN/ytdlp-go" "$DEPS/bin/ytdlp-go.tmp"
-    chmod 755 "$DEPS/bin/ytdlp-go.tmp"
-    mv -f "$DEPS/bin/ytdlp-go.tmp" "$DEPS/bin/ytdlp-go"
-fi
-# build-9 has no bundled mpv or bundled libraries: drop stale copies.
-rm -rf "$DEPS/lib" "$DEPS/bin/mpv"
-
-write_wrapper() {
-    cat > "$BIN/$1" <<EOF
-#!/bin/bash
-TARGET="$TARGET"
-DEPS="$DEPS"
-if [ -x "\$DEPS/bin/ytdlp-go" ]; then
-    export PATH="\$DEPS/bin:\$PATH"
-fi
-exec -a "\$0" "\$TARGET/plp" "\$@"
-EOF
-    chmod 755 "$BIN/$1"
-}
-for name in plp plp-config plp-update playlist playlistconfig playlistupdate playlistupd; do
-    write_wrapper "$name"
-done
 
 if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
     echo "error: ffmpeg and ffprobe are required for playback. $(distro_hint ffmpeg)" >&2
@@ -92,7 +110,7 @@ if [ ! -x "$DEPS/bin/ytdlp-go" ] && ! command -v ytdlp-go >/dev/null 2>&1; then
         echo "warning: could not download ytdlp-go. $(distro_hint ytdlp-go)" >&2
     fi
 fi
-# build-8+: yt-dlp is no longer used; drop a stale bundled copy if present.
+# yt-dlp is no longer used; drop a stale bundled copy if present.
 rm -f "$DEPS/bin/yt-dlp"
 
 echo "PlaylistPlayer installed to $TARGET (commands in $BIN)"

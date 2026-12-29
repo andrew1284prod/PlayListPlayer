@@ -2,114 +2,115 @@
 
 **ENG**
 
-> **⚠ Experimental:** The Go rewrite is currently experimental and may contain a large number of bugs.
-
 PlaylistPlayer is a lightweight terminal player for playing YouTube playlists.
 No browsers, no heavy GUIs, and no background bloat. Just pure audio, visualization, the terminal, and your depression.
 
-Since 7.1.0 YouTube loading runs on the player's own
-[ytdlp-go](https://github.com/Andrew1284prod/ytdlp-go) — a fast, tiny
-(7 MB, no Python) extractor built for exactly this job — instead of
-yt-dlp. Playlists expand through it, every track downloads to tmp first
-and then plays as a ready local file, and a side **DOWNLOADS** panel
-next to the queue shows what is downloading right now. yt-dlp is no
-longer bundled or needed at all. 8.0.1 fixes helper processes launched via the `plp` wrapper inheriting the bundled mpv `LD_LIBRARY_PATH` (system ffmpeg/ffprobe failed to start, so downloads converted/verified forever and retried), and tracks now advance to the next one when they finish playing (mpv end-of-file was never detected after the single-file playback change); it also includes 8.0.0: fixes downloads are queued with priority (the playing track first, prefetch after), retried and verified before they count as downloaded, prefetches follow the actual playback order under shuffle, queue double-click/highlight work again, and the disc can be scaled past 100% to overlap the visualizer.
+## Build 9.0.0 — ready
 
-## Build 9 experimental (in development)
+Current build: [build-9](builds/build-9/README.md) (`build-9.0.0`)
 
-**build-9-experimental** is being prepared in [`builds/build-9-experimental`](builds/build-9-experimental/README.md) and is not released on GitHub yet. Goal: drop mpv completely. YouTube loading already uses our own `ytdlp-go`; playback moves to our own Go engine — system `ffmpeg` decodes the local file to PCM, a system PCM sink plays it (`paplay`/`pacat`, `pw-cat` or `aplay`), and pause, seek, volume and EOF are handled in the player itself. No mpv process, no mpv socket, no bundled mpv libraries.
+**Ready**
 
-| | Build 7 (before ytdlp-go) | Build 8 (ytdlp-go + mpv) | Build 9 experimental |
-|---|---|---|---|
-| YouTube loading | yt-dlp bundle (~41 MB, Python), streamed through mpv | own `ytdlp-go` (7 MB, no Python): playlist expands, every track downloads to tmp first, plays as a local file | own `ytdlp-go`, same download-first flow |
-| Playback | mpv (bundled) | mpv (bundled, glibc 2.35 build + libs; system fallback) | own Go engine: `ffmpeg` decodes to PCM, system PCM sink plays it; mpv is gone |
-| mpv needed | yes | yes | no |
-| AppImage contents | player + yt-dlp + mpv + libs | player + ytdlp-go + mpv + ~200 MB libs | player + ytdlp-go only, no bundled libs |
-| AppImage size | ~95 MB | ~85 MB | 6.6 MB |
-| Host deps | ffmpeg/ffprobe (visualizer/waveform) | ffmpeg/ffprobe (download conversion, visualizer/waveform) | ffmpeg/ffprobe (playback) + `paplay`/`pacat`, `pw-cat` or `aplay` |
-| RAM while playing | mpv (~85 MB PSS reference) | mpv (~85 MB PSS reference) | ~83 MB PSS with `loudnorm` (~50 MB without)* |
+- Go + tcell TUI, single static binary, settings right in the TUI (`s`), adaptive self-updater (`plp-update`), uninstall from settings.
+- Own playback engine with **no mpv**: system `ffmpeg` decodes the local file to 44.1 kHz stereo PCM (optional `loudnorm`), and a system PCM sink plays it — `paplay`/`pacat`, `pw-cat` or `aplay`, first working one wins. No mpv process, no mpv socket, no bundled libraries.
+- YouTube loading runs on the player's own [ytdlp-go](https://github.com/Andrew1284prod/ytdlp-go) (no Python, no yt-dlp): playlists expand through it, every track downloads to tmp first and then plays as a ready local file, and a side **DOWNLOADS** panel shows current progress.
+- AppImage **6.6 MB**: bundles only `plp` and `ytdlp-go`, installs into user space (no sudo, no package manager), and drops stale bundled mpv/libs on upgrade.
+- cava 1.0 visualizer (exact core port, 44.1 kHz stereo) under the spinning Braille disc/sphere, waveform progress (ffmpeg RMS, cached), themes, mouse everywhere.
 
-\* measured on build-9-experimental (player 17 MB + ffmpeg 63 MB with loudnorm + sink/visualizer ~2 MB); mpv number is a system mpv 0.42 reference. Status: local experimental folder, installed for testing on the author's machine; no release uploaded yet.
+**Fixed**
 
-![PlaylistPlayer screenshot](screenshot.png)
+- Download queue: the playing track always goes first, prefetch follows the actual playback order under shuffle, failed downloads retry with backoff, and files are ffprobe-verified under staging names before they count as downloaded. Corrupt tmp files are removed and re-downloaded.
+- Queue UI: double-click and current-track highlight work, right-click removes the displayed row, disc scale reaches 200% (overflowing over the visualizer), and YouTube URLs in m3u files parse correctly.
+- Helper processes (`ytdlp-go`, `ffmpeg`, `ffprobe`, `parec`, `notify-send`) run with `LD_LIBRARY_PATH` stripped, so download conversion/verification no longer stalls and retries forever.
+- Tracks advance to the next one when they finish playing; Next on a still-downloading track stops the current audio immediately and promotes that download to priority instead of skipping it.
+- Playback engine: pause holds the timeline, seek restarts decoding at the target position, EOF/load errors come from the ffmpeg process, seeking near the end advances correctly, reload (`r`) resets the track.
 
-## Build
+**Added in build 9**
 
-Current build: [build-8](builds/build-8/README.md) (`build-8.0.1`)
-
-- Go + tcell TUI, static binary
-- mpv + own ytdlp-go + ffmpeg/parec/ffprobe for playback, downloads, metadata, waveform and visualizer
-- Settings inside the TUI (`plp-config` / `s`), adaptive self-updater (`plp-update`), uninstall from settings
+- New in-process Go engine replacing mpv: real-time pacing, software volume 0–130, sink kept alive across tracks, pause/seek/reload and retry handling.
+- `plp -check` validates `ytdlp-go`, `ffmpeg`/`ffprobe` and the selected audio output (`ffmpeg + paplay`, etc.).
+- Measured memory while playing: ~83 MB PSS with `loudnorm` (~50 MB without); the player itself is ~17 MB.
 
 ## Install
 
-The AppImage is the installer: it bundles the player,
-mpv built against glibc 2.35 (+ its shared libs) and ytdlp-go, installs everything into user
-space (no sudo, no package manager), registers the commands in PATH,
-and launches the player. Only host dependency: `ffmpeg`/`ffprobe`
-(visualizer/waveform/metadata degrade without them). `--install-only`
-installs without launching.
+The AppImage **is** the installer: it bundles the player and `ytdlp-go`, installs everything into user space (`~/.local/share/playlistplayer`, commands in `~/.local/bin`), and launches the player.
+
+Host dependencies: `ffmpeg`/`ffprobe` and one of `paplay`/`pacat` (PulseAudio/PipeWire), `pw-cat` (PipeWire) or `aplay` (ALSA). Optional: `parec` (visualizer), `notify-send`.
 
 ```bash
-cd builds/build-8 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build8-x86_64.AppImage
+curl -LO https://github.com/andrew1284prod/PlayListPlayer/releases/latest/download/PlaylistPlayer-Build9-x86_64.AppImage
+chmod +x PlaylistPlayer-Build9-x86_64.AppImage
+./PlaylistPlayer-Build9-x86_64.AppImage
 ```
 
-Commands after install: `plp` (player), `plp-config` (settings), `plp-update` (update).
+`--install-only` installs without launching. Or build from source:
+
+```bash
+cd builds/build-9 && ./make_appimage.sh
+./dist/PlaylistPlayer-Build9-x86_64.AppImage
+```
+
+The script also produces the updater binary `dist/plp-linux-amd64`.
+
+Commands after install: `plp` (player), `plp-config` (settings), `plp-update` (update). Legacy `playlist*` names keep working.
+
+![PlaylistPlayer screenshot](screenshot.png)
 
 ---
 
 **RU**
 
-> **⚠ Экспериментально:** Переделка на Go сейчас экспериментальная — багов может быть очень много.
-
 PlaylistPlayer — лёгкий терминальный плеер для плейлистов YouTube.
 Без браузеров, тяжёлых GUI и лишнего мусора в фоне. Только звук, визуализация, терминал и ваша депрессия.
 
-С версии 7.1.0 загрузка с YouTube идёт через собственный
-[ytdlp-go](https://github.com/Andrew1284prod/ytdlp-go) — быстрый и
-крошечный (7 MB, без Python) экстрактор, сделанный ровно под эту
-задачу, — вместо yt-dlp. Плейлисты разворачиваются через него, каждый
-трек сначала качается в tmp и потом играет готовым локальным файлом,
-а сбоку от очереди — панель **Загрузки** с тем, что качается прямо
-сейчас. yt-dlp больше не бандлится и не нужен вообще. 8.0.1 чинит запуск вспомогательных процессов через обёртку `plp`: они наследовали `LD_LIBRARY_PATH` бандленного mpv (системные ffmpeg/ffprobe не стартовали, из-за чего скачивание вечно не конвертировалось/не проверялось и уходило в ретраи), и трек теперь переключается на следующий по окончании воспроизведения (конец файла mpv не детектился после перехода на пофайловое воспроизведение); а также всё из 8.0.0: загрузки идут очередью с приоритетом (сначала играющий трек, потом предзагрузка), повторяются и проверяются, прежде чем считаться скачанными, предзагрузка следует реальному порядку воспроизведения при шафле, двойной клик и подсветка в очереди снова работают, а размер диска можно увеличить за 100% с вылетом на визуализатор.
+## Build 9.0.0 — готов
 
-## Билд
+Актуальный билд: [build-9](builds/build-9/README.md) (`build-9.0.0`)
 
-Актуальный билд: [build-8](builds/build-8/README.md) (`build-8.0.1`)
+**Что готово**
 
-- Go + tcell TUI, статичный бинарник
-- mpv + свой ytdlp-go + ffmpeg/parec/ffprobe для воспроизведения, скачивания, метаданных, waveform и визуалайзера
-- Настройки прямо в TUI (`plp-config` / `s`), адаптивный self-updater (`plp-update`), удаление из настроек
+- Go + tcell TUI, один статичный бинарник, настройки прямо в TUI (`s`), адаптивный self-updater (`plp-update`), удаление из настроек.
+- Свой движок воспроизведения **без mpv**: системный `ffmpeg` декодирует локальный файл в PCM 44.1 kHz stereo (опционально `loudnorm`), а системный PCM-приёмник выводит звук — `paplay`/`pacat`, `pw-cat` или `aplay`, побеждает первый рабочий. Ни процесса mpv, ни сокета, ни бандленных библиотек.
+- Загрузка с YouTube идёт через собственный [ytdlp-go](https://github.com/Andrew1284prod/ytdlp-go) (без Python и yt-dlp): плейлисты разворачиваются через него, каждый трек сначала качается в tmp и потом играет готовым локальным файлом, а сбоку от очереди панель **Загрузки** показывает прогресс.
+- AppImage **6.6 MB**: внутри только `plp` и `ytdlp-go`, ставится в юзерспейс (без sudo и пакетного менеджера), при обновлении удаляет старые бандленные mpv/библиотеки.
+- Визуализатор cava 1.0 (точный порт ядра, 44.1 kHz stereo) под крутящимся Braille-диском/сферой, waveform-прогресс (ffmpeg RMS, кэш), темы, мышь везде.
+
+**Что исправлено**
+
+- Очередь загрузок: играющий трек всегда первый, предзагрузка следует реальному порядку воспроизведения при шафле, упавшие загрузки повторяются с бэкоффом, а файлы проверяются через ffprobe под staging-именем, прежде чем считаться скачанными. Битые tmp-файлы удаляются и качаются заново.
+- Очередь в UI: снова работают двойной клик и подсветка текущего трека, ПКМ удаляет отображаемую строку, размер диска до 200% (выступает поверх визуализатора), YouTube-ссылки в m3u разбираются правильно.
+- Вспомогательные процессы (`ytdlp-go`, `ffmpeg`, `ffprobe`, `parec`, `notify-send`) запускаются без `LD_LIBRARY_PATH`, поэтому конвертация/проверка загрузок больше не застревает в бесконечных ретраях.
+- Трек переключается на следующий по окончании воспроизведения; Next на ещё качающийся трек сразу глушит текущий звук и поднимает его загрузку в приоритет, а не пропускает трек.
+- Движок: пауза держит таймлайн, seek перезапускает декодирование с нужной позиции, EOF/ошибки загрузки берутся из завершения ffmpeg, seek у конца трека корректно переводит на следующий, reload (`r`) сбрасывает трек.
+
+**Что добавлено в build 9**
+
+- Новый движок на Go вместо mpv: пейсинг в реальном времени, программная громкость 0–130, приёмник живёт между треками, пауза/seek/reload и ретраи.
+- `plp -check` проверяет `ytdlp-go`, `ffmpeg`/`ffprobe` и выбранный аудиовыход (`ffmpeg + paplay` и т.п.).
+- Замер ОЗУ при воспроизведении: ~83 MB PSS с `loudnorm` (~50 MB без него); сам плеер ~17 MB.
 
 ## Установка
 
-AppImage — он же установщик: внутри бинарь плеера, mpv, собранный под glibc 2.35 (со своими
-либами), и ytdlp-go; ставит всё в юзерспейс (без sudo и пакетного
-менеджера), прописывает команды в PATH и запускает плеер. Единственная
-зависимость хоста — `ffmpeg`/`ffprobe` (без них деградируют
-визуализатор/waveform/метаданные). `--install-only` — поставить без запуска.
+AppImage — он же установщик: внутри плеер и `ytdlp-go`, ставит всё в юзерспейс (`~/.local/share/playlistplayer`, команды в `~/.local/bin`) и запускает плеер.
+
+Зависимости хоста: `ffmpeg`/`ffprobe` и один из `paplay`/`pacat` (PulseAudio/PipeWire), `pw-cat` (PipeWire) или `aplay` (ALSA). Опционально: `parec` (визуализатор), `notify-send`.
 
 ```bash
-cd builds/build-8 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build8-x86_64.AppImage
+curl -LO https://github.com/andrew1284prod/PlayListPlayer/releases/latest/download/PlaylistPlayer-Build9-x86_64.AppImage
+chmod +x PlaylistPlayer-Build9-x86_64.AppImage
+./PlaylistPlayer-Build9-x86_64.AppImage
 ```
 
-Команды после установки: `plp` (плеер), `plp-config` (настройки), `plp-update` (обновление).
+`--install-only` — поставить без запуска. Или собрать из исходников:
 
-## build 9 experimental (готовится)
+```bash
+cd builds/build-9 && ./make_appimage.sh
+./dist/PlaylistPlayer-Build9-x86_64.AppImage
+```
 
-**build-9-experimental** готовится в [`builds/build-9-experimental`](builds/build-9-experimental/README.md), на GitHub пока не выложен. Цель — полностью убрать mpv. Загрузка с YouTube уже на собственном `ytdlp-go`; воспроизведение переезжает на свой движок на Go: системный `ffmpeg` декодирует локальный файл в PCM, системный PCM-приёмник выводит звук (`paplay`/`pacat`, `pw-cat` или `aplay`), а пауза, seek, громкость и EOF обрабатываются в самом плеере. Ни процесса mpv, ни сокета, ни бандленных библиотек mpv.
+Скрипт также собирает бинарник для обновления `dist/plp-linux-amd64`.
 
-| | Build 7 (до ytdlp-go) | Build 8 (ytdlp-go + mpv) | Build 9 experimental |
-|---|---|---|---|
-| Загрузка с YouTube | бандл yt-dlp (~41 MB, Python), стриминг через mpv | свой `ytdlp-go` (7 MB, без Python): плейлист разворачивается, каждый трек сначала качается в tmp и играет локальным файлом | свой `ytdlp-go`, та же схема «сначала скачать» |
-| Воспроизведение | mpv (в комплекте) | mpv (в комплекте, сборка под glibc 2.35 + либы; системная копия как запасной вариант) | свой движок на Go: `ffmpeg` декодирует в PCM, системный PCM-приёмник играет; mpv убран |
-| Нужен mpv | да | да | нет |
-| Что в AppImage | плеер + yt-dlp + mpv + либы | плеер + ytdlp-go + mpv + ~200 MB либ | только плеер + ytdlp-go, без бандленных либ |
-| Размер AppImage | ~95 MB | ~85 MB | 6.6 MB |
-| Зависимости хоста | ffmpeg/ffprobe (визуализатор/waveform) | ffmpeg/ffprobe (конвертация загрузок, визуализатор/waveform) | ffmpeg/ffprobe (воспроизведение) + `paplay`/`pacat`, `pw-cat` или `aplay` |
-| ОЗУ при игре | mpv (~85 MB PSS для сравнения) | mpv (~85 MB PSS для сравнения) | ~83 MB PSS с `loudnorm` (~50 MB без него)* |
-
-\* замер на build-9-experimental (плеер 17 MB + ffmpeg 63 MB с loudnorm + приёмник/визуализатор ~2 MB); цифра mpv — замер системного mpv 0.42. Статус: локальная экспериментальная папка, установлена для проверки на машине автора; релиз на GitHub пока не выкладывался.
+Команды после установки: `plp` (плеер), `plp-config` (настройки), `plp-update` (обновление). Старые имена `playlist*` продолжают работать.
 
 ---
 
