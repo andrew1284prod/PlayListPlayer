@@ -470,7 +470,10 @@ func (a *App) playEntry(entry Entry, context []Entry, idx int) bool {
 	}
 	a.waveformRaw = nil
 	a.waveformFor = ""
-	a.eofHandledAt = time.Time{}
+	// Do not reset eofHandledAt here: the next entry may need an async
+	// download before mpv loads it, and the old end-of-file timestamp is
+	// still in the engine state until that load. Leaving it marked handled
+	// prevents checkEof from advancing again on every tick while downloading.
 	if e.Kind == "ytplaylist" {
 		if len(context) > 0 && context[0].Kind != "ytplaylist" {
 			// already expanded (local .m3u): start from the first parsed entry

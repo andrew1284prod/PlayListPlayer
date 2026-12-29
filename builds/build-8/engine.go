@@ -259,8 +259,15 @@ func (e *MpvEngine) handleEvent(msg map[string]interface{}) {
 		e.loadedAt = now
 		e.progressAt = now
 	case "end-file":
-		if msg["reason"] == "error" {
+		// With --idle=yes and no keep-open, a finished file unloads without
+		// eof-reached ever turning true; end-file reason "eof" is the only
+		// signal that the track played to the end.
+		switch msg["reason"] {
+		case "error":
 			e.loadErrAt = now
+			st.EOF = true
+			e.eofAt = now
+		case "eof":
 			st.EOF = true
 			e.eofAt = now
 		}

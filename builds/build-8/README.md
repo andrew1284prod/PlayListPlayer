@@ -34,7 +34,7 @@ problems; the settings gained a download-format cycle
 (opus/orig/mp3/m4a/flac/wav) and prefetch now downloads the next track
 to tmp in the background instead of asking mpv to prefetch a stream.
 
-**8.0.1 — helper environment fix.** The `plp` wrapper exports
+**8.0.1 — helper environment fix and track-end advance.** The `plp` wrapper exports
 `LD_LIBRARY_PATH` so the bundled mpv finds its own libraries, and that
 environment leaked into `ytdlp-go`'s `ffmpeg` conversion and the
 player's `ffprobe` verification. The old bundled `libstdc++`/`libm`
@@ -42,7 +42,13 @@ broke the system ffmpeg/ffprobe, so downloads reached 100% as raw
 `.part` files, never converted or verified, and retried forever on the
 real installation (while tests run without the wrapper passed). Helper
 processes (`ytdlp-go`, `ffmpeg`, `ffprobe`, `parec`, `notify-send`) now
-run with `LD_LIBRARY_PATH` stripped; mpv keeps it.
+run with `LD_LIBRARY_PATH` stripped; mpv keeps it. Also, a track
+reaching its end now advances to the next one: with `--idle=yes` and
+no keep-open mpv unloads at EOF without `eof-reached` ever becoming
+true, so the engine only saw `end-file` reason `error`; it now treats
+`end-file` reason `eof` as end of track. `playEntry` no longer resets
+the handled-EOF marker while the next track still needs an async
+download.
 
 **8.0.0 — download queue hardening.** Downloads now run through a
 single prioritized worker: the track playing now always goes first,
@@ -131,7 +137,7 @@ stdlib закрывает JSON/HTTP/субпроцессы, тулчейн ст�
 (opus/orig/mp3/m4a/flac/wav), а предзагрузка качает следующий трек
 в tmp в фоне, вместо того чтобы просить mpv предзагрузить стрим.
 
-**8.0.1 — фикс окружения вспомогательных процессов.** Обёртка `plp`
+**8.0.1 — фикс окружения вспомогательных процессов и переход к следующему треку.** Обёртка `plp`
 выставляет `LD_LIBRARY_PATH` для бандленного mpv, и это окружение
 утекало в `ffmpeg` при конвертации из `ytdlp-go` и в `ffprobe` при
 проверке в плеере. Старые бандленные `libstdc++`/`libm` ломали
@@ -140,7 +146,12 @@ stdlib закрывает JSON/HTTP/субпроцессы, тулчейн ст�
 на реальной установке (тесты без обёртки при этом проходили).
 Вспомогательные процессы (`ytdlp-go`, `ffmpeg`, `ffprobe`, `parec`,
 `notify-send`) теперь запускаются без `LD_LIBRARY_PATH`; mpv его
-сохраняет.
+сохраняет. Плюс трек по окончании теперь переключается на
+следующий: при `--idle=yes` без keep-open mpv выгружает файл на EOF и
+`eof-reached` никогда не становится true, поэтому движок видел только
+`end-file` с причиной `error`; теперь `end-file` с причиной `eof`
+считается концом трека. `playEntry` больше не сбрасывает отметку
+обработанного EOF, пока следующий трек ещё асинхронно качается.
 
 **8.0.0 — ужесточение очереди загрузок.** Скачивания идут через один
 воркер с приоритетами: играющий сейчас трек всегда первый,
