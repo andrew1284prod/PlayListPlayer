@@ -763,9 +763,14 @@ func (a *App) drawPlayer() {
 	barStart := vx + runeLen(a.t("volume_bar")) + 2 // after "VOLUME BAR ["
 	// volume bar is 16 chars wide inside brackets: [████████░░░░░░░░] 130%
 	a.volumeBBox = &bbox{X: barStart, Y: btnY + 1, W: 16, H: 1}
-	// queue panel (mpd playlist mirror), full width
+	// queue panel (left) + downloads panel (right, informative only)
 	py := btnY + buttonsH
 	bh := maxInt(4, a.h-footerH-py)
+	dlW := 26
+	if a.w >= 120 {
+		dlW = 32
+	}
+	queueW := a.w - dlW - 1
 	dq := a.displayQueue()
 	curIdx := -1
 	if len(a.mpdPlaylist) > 0 && st.HasPos {
@@ -781,8 +786,8 @@ func (a *App) drawPlayer() {
 	if a.queueCursor >= len(dq) {
 		a.queueCursor = maxInt(0, len(dq)-1)
 	}
-	a.drawPanel(0, py, a.w, bh, fmt.Sprintf("%s · mpv [%d]", a.t("queue"), len(dq)), true)
-	a.queueBBox = &bbox{X: 0, Y: py, W: a.w, H: bh}
+	a.drawPanel(0, py, queueW, bh, fmt.Sprintf("%s · mpv [%d]", a.t("queue"), len(dq)), true)
+	a.queueBBox = &bbox{X: 0, Y: py, W: queueW, H: bh}
 	innerH := bh - 2
 	if a.queueCursor < a.queueScroll {
 		a.queueScroll = a.queueCursor
@@ -791,7 +796,7 @@ func (a *App) drawPlayer() {
 		a.queueScroll = a.queueCursor - innerH + 1
 	}
 	if len(dq) == 0 {
-		a.textMax(2, py+1, a.t("queue_empty"), a.theme.muted, false, a.w-4)
+		a.textMax(2, py+1, a.t("queue_empty"), a.theme.muted, false, queueW-4)
 	}
 	for ri := 0; ri < innerH; ri++ {
 		idx := a.queueScroll + ri
@@ -809,16 +814,16 @@ func (a *App) drawPlayer() {
 		}
 		text := fmt.Sprintf("%s %d %s", marker, idx+1, firstNonEmpty(e.Title, e.Path))
 		yy := py + 1 + ri
-		avail := a.w - 4 - runeLen(dur) - 1
+		avail := queueW - 4 - runeLen(dur) - 1
 		if idx == a.queueCursor {
-			for xx := 1; xx < a.w-1; xx++ {
+			for xx := 1; xx < queueW-1; xx++ {
 				a.cellBg(xx, yy, ' ', a.theme.bgDark, a.theme.accent, false)
 			}
 			a.textMax(1, yy, text, a.theme.bgDark, false, avail)
 			if dur != "" {
 				// draw inverted duration manually
 				for i, ch := range []rune(dur) {
-					a.cellBg(a.w-2-len([]rune(dur))+i, yy, ch, a.theme.bgDark, a.theme.accent, false)
+					a.cellBg(queueW-2-len([]rune(dur))+i, yy, ch, a.theme.bgDark, a.theme.accent, false)
 				}
 			}
 		} else {
@@ -830,10 +835,11 @@ func (a *App) drawPlayer() {
 			}
 			a.textMax(1, yy, text, fg, idx == curIdx, avail)
 			if dur != "" {
-				a.text(a.w-2-runeLen(dur), yy, dur, a.theme.muted, false)
+				a.text(queueW-2-runeLen(dur), yy, dur, a.theme.muted, false)
 			}
 		}
 	}
+	a.drawDownloadsPanel(queueW+1, py, dlW, bh)
 	// footer: status > hover hint > hints
 	msg := ""
 	if time.Now().Before(a.statusUntil) {
@@ -851,6 +857,61 @@ func (a *App) drawPlayer() {
 		}
 	}
 	a.textMax(2, a.h-1, footer, a.theme.muted, false, a.w-4)
+}
+
+// drawDownloadsPanel is the side downloads panel: informative only
+// (not clickable), shows whatever is currently downloading to tmp.
+func (a *App) drawDownloadsPanel(x, y, w, h int) {
+	a.drawPanel(x, y, w, h, a.t("downloads_title"), false)
+	items := a.dlSnapshot()
+	if len(items) == 0 {
+		a.textMax(x+2, y+1, a.t("downloading_nothing"), a.theme.muted, false, w-4)
+		return
+	}
+	spinners := []rune{'|', '/', '-', '\\'}
+	spin := spinners[int(time.Now().UnixMilli()/250)%len(spinners)]
+	row := y + 1
+	for _, d := range items {
+		if row+1 > y+h-2 {
+			break
+		}
+		prefix := string(spin) + " "
+		fg := a.theme.fg
+		if d.Done && !d.Failed {
+			prefix = "✓ "
+			fg = a.theme.accent
+		} else if d.Failed {
+			prefix = "✕ "
+			fg = a.theme.warn
+		}
+		a.textMax(x+2, row, prefix+d.Title, fg, false, w-3)
+		row++
+		switch {
+		case d.Failed:
+			a.textMax(x+2, row, a.t("download_failed"), a.theme.warn, false, w-4)
+		case d.Done:
+			a.textMax(x+2, row, "100%", a.theme.accent, false, w-4)
+		case d.HasPct:
+			pct := d.Percent
+			if pct < 0 {
+				pct = 0
+			}
+			if pct > 100 {
+				pct = 100
+			}
+			bw := w - 12
+			if bw < 4 {
+				bw = 4
+			}
+			filled := int(pct / 100 * float64(bw))
+			bar := "[" + strings.Repeat("█", filled) + strings.Repeat("░", bw-filled) + "]"
+			a.textMax(x+2, row, fmt.Sprintf("%s %.0f%%", bar, pct), a.theme.accent, false, w-3)
+		default:
+			elapsed := int(time.Since(d.Started).Seconds())
+			a.textMax(x+2, row, fmt.Sprintf("%s %ds", string(spin), elapsed), a.theme.muted, false, w-4)
+		}
+		row++
+	}
 }
 
 func minInt(a, b int) int {

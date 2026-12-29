@@ -20,17 +20,17 @@ func doCheck(conf *Config) int {
 	ok := true
 	fmt.Printf("PlaylistPlayer %s (%s)\n", Version, BuildName)
 	fmt.Printf("go: %s  tcell: ok\n", runtime.Version())
-	for _, cmdName := range []string{"mpv", "yt-dlp", "ffmpeg", "parec", "notify-send", "ffprobe"} {
+	for _, cmdName := range []string{"mpv", "ytdlp-go", "ffmpeg", "parec", "notify-send", "ffprobe"} {
 		p, err := exec.LookPath(cmdName)
 		if err != nil {
 			fmt.Printf("%s: MISSING\n", cmdName)
-			if cmdName == "mpv" || cmdName == "yt-dlp" {
+			if cmdName == "mpv" || cmdName == "ytdlp-go" {
 				ok = false
 			}
 			continue
 		}
 		fmt.Printf("%s: %s\n", cmdName, p)
-		if cmdName == "mpv" || cmdName == "yt-dlp" {
+		if cmdName == "mpv" || cmdName == "ytdlp-go" {
 			out, err := exec.Command(cmdName, "--version").Output()
 			if err == nil && len(out) > 0 {
 				line := strings.SplitN(string(out), "\n", 2)[0]
@@ -38,21 +38,10 @@ func doCheck(conf *Config) int {
 			}
 		}
 	}
-	js := []string{}
-	for _, n := range []string{"node", "deno", "bun"} {
-		if _, err := exec.LookPath(n); err == nil {
-			js = append(js, n)
-		}
-	}
-	if len(js) == 0 {
-		fmt.Println("js runtime for yt-dlp: NONE (yt-dlp may use limited clients, e.g. VISIONOS)")
-	} else {
-		fmt.Printf("js runtime for yt-dlp: %s\n", strings.Join(js, ", "))
-	}
 	fmt.Printf("config: %s\n", configPath())
 	fmt.Printf("socket: %s\n", socketPathFor(conf))
-	fmt.Printf("theme: %s  viz: %s  artwork: %s  prefetch=%v gapless=%v\n",
-		conf.Theme, conf.VizStyle, conf.Artwork, conf.Prefetch, conf.Gapless)
+	fmt.Printf("theme: %s  viz: %s  artwork: %s  prefetch=%v audio_format=%s\n",
+		conf.Theme, conf.VizStyle, conf.Artwork, conf.Prefetch, conf.AudioFormat)
 	if !ok {
 		return 1
 	}

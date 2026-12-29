@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gdamore/tcell/v2"
@@ -54,6 +55,7 @@ type waveResult struct {
 }
 type dlResult struct {
 	Kind  string
+	Key   string
 	Entry Entry
 	Path  string
 	Ctx   []Entry
@@ -134,8 +136,11 @@ type App struct {
 	mutePrev      *int
 	initialPlayed bool
 	eofHandledAt  time.Time
+	dlMu          sync.Mutex
+	downloads     []*dlItem
 	waveCh        chan waveResult
 	dlCh          chan dlResult
+	expandCh      chan expandResult
 	plCh          chan []Entry
 	lastClickIdx  int
 	lastClickAt   time.Time
@@ -157,7 +162,7 @@ func NewApp(conf Config, initialURL string, startSettings bool) *App {
 		screenName: "player", viz: NewVisualizer(), angle: 0.7, sphereYaw: 0.5,
 		attempts: map[retryKey]int{}, smoothed: make([]float64, nBands), peaks: make([]float64, nBands),
 		mode: "list", waveCh: make(chan waveResult, 4),
-		dlCh: make(chan dlResult, 4), plCh: make(chan []Entry, 4), plPos: -1,
+		dlCh: make(chan dlResult, 8), expandCh: make(chan expandResult, 4), plCh: make(chan []Entry, 4), plPos: -1,
 		focused: true, vizSource: "demo",
 	}
 	if startSettings {
@@ -454,33 +459,89 @@ func (a *App) playEntry(entry Entry, context []Entry, idx int) bool {
 	a.waveformRaw = nil
 	a.waveformFor = ""
 	a.eofHandledAt = time.Time{}
-	if e.Kind == "ytvideo" && a.conf.CacheStreams {
-		if cached := a.cachedStreamPath(e); cached != "" {
-			local := e
-			local.Kind = "local"
-			local.Path = cached
-			local.URL = cached
-			a.current = new(Entry)
-			*a.current = local
-			a.loadEntryNow(local)
+	if e.Kind == "ytplaylist" {
+		if len(context) > 0 && context[0].Kind != "ytplaylist" {
+			// already expanded (local .m3u): start from the first parsed entry
+			a.playEntry(context[0], context, 0)
 			return true
 		}
-		a.setStatus(a.t("downloading")+" "+e.Title, 6)
-		a.log("caching stream: " + e.Title)
-		go func(ent Entry, ctx []Entry, cidx int) {
-			dest := filepath.Join(cacheDir(), "music")
-			_ = os.MkdirAll(dest, 0o755)
-			vid := entryVideoID(ent)
-			if vid == "" {
-				vid = shaStr(ent.URL)[:12]
+		if strings.HasSuffix(strings.ToLower(e.URL), ".m3u") {
+			if parsed := parseM3U(expandUser(e.URL)); len(parsed) > 0 {
+				a.playEntry(parsed[0], parsed, 0)
+				return true
 			}
-			path := downloadEntry(ent, dest, filepath.Join(dest, vid+".%(ext)s"))
-			a.dlCh <- dlResult{Kind: "cache", Entry: ent, Path: path, Ctx: ctx, Idx: cidx}
-		}(e, context, idx)
+		}
+		a.setStatus(a.t("loading")+" "+e.Title, 8)
+		a.log("expanding playlist: " + e.URL)
+		a.dlStart("playlist:"+e.URL, e.Title, "playlist")
+		go func(u string) {
+			entries, err := expandPlaylist(u)
+			a.expandCh <- expandResult{URL: u, Entries: entries, Err: err}
+		}(e.URL)
+		return true
+	}
+	if e.Kind == "ytvideo" {
+		// Download the track to tmp first, then play the ready local file.
+		vid := entryVideoID(e)
+		if vid == "" {
+			vid = shaStr(e.URL)[:12]
+		}
+		dest := tmpDir()
+		if a.conf.CacheStreams {
+			if cached := a.cachedStreamPath(e); cached != "" {
+				local := e
+				local.Kind = "local"
+				local.Path = cached
+				local.URL = cached
+				a.current = new(Entry)
+				*a.current = local
+				a.loadEntryNow(local)
+				a.maybePrefetch(context, idx)
+				return true
+			}
+		}
+		a.setStatus(a.t("downloading")+" "+e.Title, 6)
+		a.log("downloading to tmp: " + e.Title)
+		a.dlStart(vid, e.Title, "track")
+		go func(ent Entry, ctx []Entry, cidx int, key, format string) {
+			_ = os.MkdirAll(dest, 0o755)
+			path := downloadEntry(ent, dest, filepath.Join(dest, key+".%(ext)s"), format, func(pct float64) {
+				a.dlProgress(key, pct)
+			})
+			a.dlCh <- dlResult{Kind: "cache", Key: key, Entry: ent, Path: path, Ctx: ctx, Idx: cidx}
+		}(e, context, idx, vid, a.conf.AudioFormat)
 		return true
 	}
 	a.loadEntryNow(e)
 	return true
+}
+
+// maybePrefetch starts downloading the next context entry in the
+// background when the prefetch setting is on.
+func (a *App) maybePrefetch(ctx []Entry, idx int) {
+	if !a.conf.Prefetch || len(ctx) == 0 || idx+1 >= len(ctx) {
+		return
+	}
+	ne := ctx[idx+1]
+	if ne.Kind != "ytvideo" {
+		return
+	}
+	vid := entryVideoID(ne)
+	if vid == "" {
+		vid = shaStr(ne.URL)[:12]
+	}
+	if a.cachedStreamPath(ne) != "" || a.dlIsActive(vid) {
+		return
+	}
+	dest := tmpDir()
+	a.dlStart(vid, ne.Title, "track")
+	go func(ent Entry, key, format string) {
+		_ = os.MkdirAll(dest, 0o755)
+		path := downloadEntry(ent, dest, filepath.Join(dest, key+".%(ext)s"), format, func(pct float64) {
+			a.dlProgress(key, pct)
+		})
+		a.dlCh <- dlResult{Kind: "prefetch", Key: key, Entry: ent, Path: path}
+	}(ne, vid, a.conf.AudioFormat)
 }
 
 func entryVideoID(e Entry) string {
@@ -502,7 +563,7 @@ func entryVideoID(e Entry) string {
 }
 
 func (a *App) cachedStreamPath(e Entry) string {
-	dir := filepath.Join(cacheDir(), "music")
+	dir := tmpDir()
 	vid := entryVideoID(e)
 	if vid == "" {
 		return ""
@@ -525,20 +586,7 @@ func (a *App) loadEntryNow(entry Entry) {
 	if entry.URL == "" {
 		e.Load(entry.Path)
 	}
-	if entry.Kind == "ytplaylist" {
-		shuf := "no"
-		if a.conf.Shuffle {
-			shuf = "yes"
-		}
-		e.Command(2*time.Second, "set_property", "shuffle", shuf)
-		loop := "no"
-		if a.conf.Loop {
-			loop = "inf"
-		}
-		e.Command(2*time.Second, "set_property", "loop-playlist", loop)
-	} else {
-		e.Command(2*time.Second, "set_property", "loop-playlist", "no")
-	}
+	e.Command(2*time.Second, "set_property", "loop-playlist", "no")
 	a.log(fmt.Sprintf("play: %s [%s]", entry.Title, entry.Kind))
 	if entry.Kind == "local" {
 		if entry.Duration == nil && a.current != nil {
@@ -564,6 +612,20 @@ func (a *App) startWaveform(entry Entry) {
 func (a *App) processJobs() {
 	for {
 		select {
+		case ex := <-a.expandCh:
+			a.dlFinish("playlist:"+ex.URL, ex.Err == nil, "")
+			if ex.Err != nil {
+				a.setStatus(a.t("playlist_failed")+": "+ex.Err.Error(), 8)
+				a.log("playlist expand failed: " + ex.Err.Error())
+				continue
+			}
+			a.log(fmt.Sprintf("playlist expanded: %d tracks", len(ex.Entries)))
+			if a.conf.Shuffle {
+				a.mode = "shuffle"
+			} else if a.conf.Loop {
+				a.mode = "loop"
+			}
+			a.playEntry(ex.Entries[0], ex.Entries, 0)
 		case pl := <-a.plCh:
 			a.plRunning = false
 			if len(pl) > 0 {
@@ -574,6 +636,7 @@ func (a *App) processJobs() {
 				a.waveformRaw = wr.Raw
 			}
 		case dl := <-a.dlCh:
+			a.dlFinish(dl.Key, dl.Path != "", dl.Path)
 			if dl.Kind == "cache" {
 				if dl.Path != "" {
 					local := dl.Entry
@@ -581,16 +644,27 @@ func (a *App) processJobs() {
 					local.Path = dl.Path
 					local.URL = dl.Path
 					a.playEntry(local, dl.Ctx, dl.Idx)
+					a.maybePrefetch(dl.Ctx, dl.Idx)
 				} else {
 					a.current = &dl.Entry
-					a.loadEntryNow(dl.Entry)
+					a.setStatus(a.t("download_failed")+": "+dl.Entry.Title, 6)
+					a.log("download failed: " + dl.Entry.Title)
+					if len(a.listContext) > 0 {
+						a.advance(false)
+					}
+				}
+			} else if dl.Kind == "prefetch" {
+				if dl.Path != "" {
+					a.log("prefetched: " + dl.Entry.Title)
+				} else {
+					a.log("prefetch failed: " + dl.Entry.Title)
 				}
 			} else if dl.Kind == "save" {
 				if dl.Path != "" {
 					a.setStatus(a.t("saved_to")+" "+dl.Path, 6)
 					a.log("saved stream: " + dl.Path)
 				} else {
-					a.setStatus("yt-dlp download failed", 5)
+					a.setStatus(a.t("download_failed"), 5)
 					a.log("stream save failed")
 				}
 			}
@@ -602,6 +676,11 @@ func (a *App) processJobs() {
 
 func (a *App) refreshPlaylist(force bool) {
 	if a.engine == nil || !a.engine.started {
+		return
+	}
+	// The mpv-side playlist mirror only matters while mpv itself manages
+	// a playlist; tracks now play one local file at a time.
+	if a.current == nil || a.current.Kind != "ytplaylist" {
 		return
 	}
 	st := a.engine.Snapshot()
@@ -630,11 +709,17 @@ func (a *App) refreshPlaylist(force bool) {
 }
 
 func (a *App) displayQueue() []Entry {
-	if len(a.mpdPlaylist) > 0 {
+	if a.isMpdManaged() && len(a.mpdPlaylist) > 0 {
 		return a.mpdPlaylist
+	}
+	if len(a.listContext) > 0 {
+		return a.listContext
 	}
 	if len(a.queue) > 0 {
 		return a.queue
+	}
+	if len(a.mpdPlaylist) > 0 {
+		return a.mpdPlaylist
 	}
 	if a.current != nil {
 		return []Entry{*a.current}
@@ -825,25 +910,23 @@ func (a *App) saveStream() {
 	if entry == nil {
 		return
 	}
-	if entry.Kind == "local" || entry.Kind == "mpd" && !strings.HasPrefix(entry.Path, "http") {
+	if entry.Kind == "local" || entry.Kind == "ytplaylist" || entry.Kind == "mpd" && !strings.HasPrefix(entry.Path, "http") {
 		a.setStatus(a.t("already_local"), 3)
 		return
 	}
 	target := *entry
-	if entry.Kind == "ytplaylist" && a.engine != nil {
-		st := a.engine.Snapshot()
-		if st.Path != "" {
-			target = makeEntry("ytvideo", st.Path, st.Title, "", nil)
-		} else {
-			a.setStatus(a.t("already_local"), 3)
-			return
-		}
-	}
 	dest := expandUser(a.conf.LocalMusicDirs[0])
 	a.setStatus(a.t("downloading")+" "+target.Title, 8)
+	key := "save:" + entryVideoID(target)
+	if key == "save:" {
+		key = "save:" + shaStr(target.URL)[:12]
+	}
+	a.dlStart(key, target.Title, "track")
 	go func() {
 		_ = os.MkdirAll(dest, 0o755)
-		path := downloadEntry(target, dest, "")
-		a.dlCh <- dlResult{Kind: "save", Entry: target, Path: path}
+		path := downloadEntry(target, dest, "", a.conf.AudioFormat, func(pct float64) {
+			a.dlProgress(key, pct)
+		})
+		a.dlCh <- dlResult{Kind: "save", Key: key, Entry: target, Path: path}
 	}()
 }

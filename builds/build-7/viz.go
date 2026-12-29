@@ -273,7 +273,6 @@ func (v *Visualizer) Stop() {
 
 // ---------- waveform ----------
 
-
 const waveformBins = 1024
 
 func finalizeEnvelope(raw []float64, smooth bool) []float64 {
@@ -609,13 +608,14 @@ func parseM3U(path string) []Entry {
 	return entries
 }
 
-func downloadEntry(entry Entry, destDir, template string) string {
-	if _, err := exec.LookPath("yt-dlp"); err != nil {
+func downloadEntry(entry Entry, destDir, template, format string, onProgress func(float64)) string {
+	bin, err := exec.LookPath("ytdlp-go")
+	if err != nil {
 		return ""
 	}
-	url := entry.URL
-	if url == "" {
-		url = entry.Path
+	url := cleanWatchURL(entry)
+	if format == "" {
+		format = "opus"
 	}
 	tmpl := template
 	if tmpl == "" {
@@ -627,11 +627,42 @@ func downloadEntry(entry Entry, destDir, template string) string {
 			before[e.Name()] = true
 		}
 	}
-	cmd := exec.Command("yt-dlp", "-x", "--audio-format", "opus", "-o", tmpl, url)
+	cmd := exec.Command(bin, "--audio-format", format, "-o", tmpl, url)
 	cmd.Stdout = nil
-	cmd.Stderr = nil
-	if err := cmd.Run(); err != nil {
-		// yt-dlp may still have produced a file; fall through to scan
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		return ""
+	}
+	if err := cmd.Start(); err != nil {
+		return ""
+	}
+	// ytdlp-go writes download progress ("...: 42.0% of ...") to stderr.
+	readerDone := make(chan struct{})
+	go func() {
+		defer close(readerDone)
+		buf := make([]byte, 4096)
+		var tail []byte
+		for {
+			n, rerr := stderr.Read(buf)
+			if n > 0 {
+				tail = append(tail, buf[:n]...)
+				if len(tail) > 8192 {
+					tail = tail[len(tail)-8192:]
+				}
+				if onProgress != nil {
+					if pct, ok := parsePercent(tail); ok {
+						onProgress(pct)
+					}
+				}
+			}
+			if rerr != nil {
+				return
+			}
+		}
+	}()
+	<-readerDone
+	if err := cmd.Wait(); err != nil {
+		// the downloader may still have produced a file; fall through to scan
 	}
 	ents, err := os.ReadDir(destDir)
 	if err != nil {

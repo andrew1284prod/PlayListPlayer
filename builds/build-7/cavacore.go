@@ -48,11 +48,11 @@ type CavaCore struct {
 	magL             []float64
 	magR             []float64
 
-	cavaFall     []float64
-	cavaMem      []float64
-	cavaPeak     []float64
-	prevCavaOut  []float64
-	out          []float64
+	cavaFall    []float64
+	cavaMem     []float64
+	cavaPeak    []float64
+	prevCavaOut []float64
+	out         []float64
 }
 
 func NewCavaCore(bars, rate, channels, autosens int, noiseReduction float64, lowCut, highCut, scalingMode int) *CavaCore {

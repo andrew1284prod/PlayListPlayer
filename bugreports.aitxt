@@ -1,4 +1,4 @@
-СТАТУС: ОСТАВИТЬ — build-4 (Go) проверен на локальных файлах в tmux; живой YouTube, сетевые лирики LRCLIB, реальная мышь в Kitty и AppImage на других дистрах не проверялись.
+СТАТУС: build-7.1.0 в builds/build-7 — YouTube через свой ytdlp-go (yt-dlp выпилен), треки качаются в tmp и играют готовыми файлами, сбоку панель загрузок. Проверено в tmux живьём + AppImage-установкой; детали и риски — последняя запись от 2026-12-29.
 
 2026-12-08 — Битый/невалидный configs/config.json ронял run_mpv.py с JSONDecodeError трейсом.
 - run_mpv.py:35 — json.load без try/except.
@@ -164,3 +164,14 @@ build-6/engine.go:87,149 ProcessState check was dead (no Wait), so real
 error hid behind IPC timeout. Fixed both (+same wrapper fix in build-5).
 Not verified on a real glibc-2.35 system (only symbol scan + Void host);
 ffmpeg still host dep. Reinstalled fixed build into ~/.local.
+
+2026-12-29 build-7.1.0 — yt-dlp выпилен, YouTube через свой ytdlp-go, скачивание в tmp + панель загрузок.
+- builds/build-7/downloads.go (новый): состояние загрузок для панели, expandPlaylist через `ytdlp-go --dump-playlist`, parseDumpPlaylist/parsePercent, tmpDir() (~/.cache/playlistplayer/tmp), cleanWatchURL (отрезает list= у одиночного трека).
+- viz.go downloadEntry: yt-dlp -x opus -> ytdlp-go --audio-format <fmt> -o <tmpl>, прогресс парсится из stderr.
+- ui.go playEntry: ytplaylist разворачивается асинхронно (expandCh, режим shuffle/loop берётся из конфига в advance()); ytvideo ВСЕГДА сначала качается в tmp и играет готовым файлом (CacheStreams теперь значит "переиспользовать скачанное из tmp"); prefetch качает следующий трек в фоне; упавшее скачивание -> advance(), а не стрим-фолбэк. displayQueue приоритизирует listContext, refreshPlaylist/mp3-зеркало только для ytplaylist-managed.
+- engine.go: убраны --ytdl-format/--prefetch-playlist/--gapless-audio. config.go/input.go: YtdlFormat -> AudioFormat (default opus, цикл opus/orig/mp3/m4a/flac/wav), Gapless удалён, константы BuildName/Version были протухшие build-6/6.0.0 в исходнике build-7 — исправлены на build-7/7.1.0.
+- draw.go: очередь уступает правую часть нижнего ряда панели DOWNLOADS/Загрузки (информативная, не кликабельная): спиннер/галочка/крест, название, полоса+процент или секунды.
+- Упаковка: make_appimage.sh бандлит ytdlp-go v0.4.1 (пинованно, dist/cache) вместо yt-dlp и удаляет AppDir/usr/bin/yt-dlp; AppRun ставит ytdlp-go в deps/bin и при апгрейде удаляет старый deps/bin/yt-dlp.
+- Проверено: go vet/test (новые TestParseDumpPlaylist/TestParsePercent). tmux живьём: Rick скачался в tmp (панель 20% -> играет локальный файл 00:27/03:33, панель очистилась), плейлист PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf развернулся (2 трека с длительностями, первый качается). AppImage собран (85M против 99.5M у 7.0.0), PLP_APPIMAGE_OFFLINE=1 --install-only, установленный plp -check зелёный (ytdlp-go 0.4.1 из deps/bin, yt-dlp в deps отсутствует).
+- Баг найден тестом: playEntry для ytplaylist уходил в бесконечную рекурсию (initialPlay кладёт сам плейлист в context, проверка len(context)>0 принимала его за готовые треки) — guard context[0].Kind != "ytplaylist".
+- Не проверено/риски: gapless между треками больше нет (mpv грузит по одному файлу); пагинация больших плейлистов зависит от browse в ytdlp-go (вживую — только 2 трека, 1 страница); скриншоты (screenshot.png, docs/screenshot.png) остались со старым UI без панели загрузок; старый ~/.cache/playlistplayer/music не чистится (orphan, место не жрёт заметно).

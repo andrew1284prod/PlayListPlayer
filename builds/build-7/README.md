@@ -19,6 +19,21 @@ IPC and playlist polling naturally non-blocking (the build-3 freeze
 source), stdlib covers JSON/HTTP/subprocesses, and the toolchain
 installs into user space without sudo.
 
+**7.1.0 — YouTube loading replaced.** yt-dlp is gone. Playlists expand
+and tracks download through the player's own
+[ytdlp-go](https://github.com/Andrew1284prod/ytdlp-go) (7 MB static
+binary, stdlib only, no Python): a track downloads to tmp first and
+only then plays as a ready local file — no mpv streaming, no
+`--ytdl-format`, no JS runtime. A side **DOWNLOADS** panel next to the
+queue shows whatever is downloading right now (title + progress;
+informative only, not clickable). The approach this replaces — mpv
+playlist streaming through a 41 MB yt-dlp bundle — fit the player
+badly twice over: heavy to ship, and the streaming path was the main
+403/retry source. Downloads-first removes that whole class of
+problems; the settings gained a download-format cycle
+(opus/orig/mp3/m4a/flac/wav) and prefetch now downloads the next track
+to tmp in the background instead of asking mpv to prefetch a stream.
+
 Parity with build-3.0.5: centered spinning Braille disc/sphere,
 diagonal gradient background, synced lyrics (sidecar `.lrc` → LRCLIB),
 waveform progress (ffmpeg RMS, cached), thick progress bar, outlined
@@ -31,20 +46,23 @@ mode/remove, middle-click pause).
 ## Install
 
 There is one installer: the AppImage. It bundles the player binary,
-mpv built against glibc 2.35 (+ its shared libs) and yt-dlp, installs everything into user
+mpv built against glibc 2.35 (+ its shared libs) and ytdlp-go (pinned
+release binary, downloaded by `make_appimage.sh` into `dist/cache`),
+installs everything into user
 space (`~/.local/share/playlistplayer`, launcher wrappers in
 `~/.local/bin` — no sudo, no package manager), then launches the
-player. Bundled mpv/yt-dlp are preferred; a system copy is the
-fallback if the bundled one won't start.
+player. Bundled mpv/ytdlp-go are preferred; a system copy is the
+fallback if the bundled one won't start. Upgrading from 7.0.0 removes
+the stale bundled yt-dlp from `deps/bin`.
 The bundled mpv targets glibc >= 2.35; ./fetch_mpv_bundle.sh rebuilds it
 from an Ubuntu 22.04 sandbox (bwrap, no root).
 
 Host dependency: `ffmpeg`/`ffprobe` only — visualizer, waveform and
 metadata degrade without them, playback itself works. Optional:
-`parec`, `notify-send`, a JS runtime for yt-dlp (`node`/`deno`/`bun`).
+`parec`, `notify-send`. No JS runtime, no Python, no yt-dlp.
 
 ```bash
-cd builds/build-6 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build6-x86_64.AppImage
+cd builds/build-7 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build7-x86_64.AppImage
 ```
 
 `--install-only` installs without launching.
@@ -68,6 +86,22 @@ Build-5 — переписывание build-3 на **Go + tcell**: один с�
 stdlib закрывает JSON/HTTP/субпроцессы, тулчейн ставится в
 юзерспейс без sudo.
 
+**7.1.0 — загрузка с YouTube заменена.** yt-dlp больше нет. Плейлисты
+разворачиваются и треки качаются через собственный
+[ytdlp-go](https://github.com/Andrew1284prod/ytdlp-go) плеера (7 MB,
+только stdlib, без Python): трек сначала скачивается в tmp и только
+потом играет готовым локальным файлом — никакого стриминга через mpv,
+никакого `--ytdl-format`, никакого JS-рантайма. Сбоку от очереди —
+панель **Загрузки**: показывает, что качается прямо сейчас (название
++ прогресс; только информирует, кликать некуда). То, что это
+заменяет, — стриминг плейлиста через mpv и бандл yt-dlp на 41 MB —
+плохо ложилось на идею плеера дважды: тяжело в поставке, а путь
+стриминга был главным источником 403 и ретраев. Схема «сначала
+скачать» убирает этот класс проблем целиком. В настройках вместо
+формата yt-dlp теперь цикл формата скачивания
+(opus/orig/mp3/m4a/flac/wav), а предзагрузка качает следующий трек
+в tmp в фоне, вместо того чтобы просить mpv предзагрузить стрим.
+
 Паритет с build-3.0.5: вращающийся Braille-диск/сфера по центру,
 диагональный градиент, синхронные лирики (sidecar `.lrc` → LRCLIB),
 waveform-прогресс, толстый прогрессбар, контурные кнопки с
@@ -77,14 +111,17 @@ hover-подсветкой, очередь-плейлист из mpv, настр
 колесо seek/громкость, ПКМ режим/удаление, СКМ пауза).
 
 Установка — только AppImage: она же установщик. Внутри — бинарь
-плеера, mpv (glibc 2.35, со своими либами) и yt-dlp; ставится всё в юзерспейс
+плеера, mpv (glibc 2.35, со своими либами) и ytdlp-go (запиненная
+релизная версия, `make_appimage.sh` качает её в `dist/cache`);
+ставится всё в юзерспейс
 (`~/.local/share/playlistplayer`, обёртки-команды в `~/.local/bin`),
 без sudo и пакетного менеджера, потом плеер запускается.
-Бандл-mpv/yt-dlp в приоритете, системные — фолбэк. Зависимость
+Бандл-mpv/ytdlp-go в приоритете, системные — фолбэк; при апгрейде
+с 7.0.0 старый бандльный yt-dlp удаляется из `deps/bin`. Зависимость
 хоста одна: `ffmpeg`/`ffprobe` (без них деградируют визуализатор,
 waveform и метаданные; само воспроизведение работает). Опционально:
-`parec`, `notify-send`, JS-рантайм для yt-dlp. `--install-only` —
-поставить без запуска.
+`parec`, `notify-send`. Никакого JS-рантайма, Python и yt-dlp.
+`--install-only` — поставить без запуска.
 
 **AI-Assisted:** Andrew1284prod is not a coder — ideas & testing are his, the code is written by AI.
 **AI-ассистировано:** автор — не кодер (идеи и тесты — Andrew1284prod), код пишет ИИ.

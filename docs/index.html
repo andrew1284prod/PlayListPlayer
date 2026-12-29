@@ -117,7 +117,7 @@
           <button type="button" id="ytBtn" class="btn" style="margin:0">▶ load youtube</button>
         </div>
         <div id="ytWrap" style="display:none;margin-top:10px"><iframe id="ytFrame" width="100%" height="300" style="border:1px solid var(--line)" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen title="YouTube embed"></iframe></div>
-        <p style="color:var(--dim);font-size:12px;margin:8px 0 0" data-en="YouTube itself plays in the embed above (browser rules); queued demo tracks and your files play in the player itself. The desktop app streams YouTube audio via mpv+yt-dlp — no browser at all." data-ru="Сам YouTube играет во встроенном плеере выше (правила браузера); демо-треки из очереди и ваши файлы играют прямо в плеере. Десктопное приложение стримит аудио с YouTube через mpv+yt-dlp — вообще без браузера.">YouTube itself plays in the embed above (browser rules); queued demo tracks and your files play in the player itself. The desktop app streams YouTube audio via mpv+yt-dlp — no browser at all.</p>
+        <p style="color:var(--dim);font-size:12px;margin:8px 0 0" data-en="YouTube itself plays in the embed above (browser rules); queued demo tracks and your files play in the player itself. The desktop app loads YouTube with its own ytdlp-go: every track downloads to tmp first, then plays as a ready local file — no streaming, no yt-dlp, no browser at all." data-ru="Сам YouTube играет во встроенном плеере выше (правила браузера); демо-треки из очереди и ваши файлы играют прямо в плеере. Десктопное приложение грузит YouTube через свой ytdlp-go: каждый трек сначала качается в tmp и играет готовым локальным файлом — без стриминга, без yt-dlp и вообще без браузера.">YouTube itself plays in the embed above (browser rules); queued demo tracks and your files play in the player itself. The desktop app loads YouTube with its own <code>ytdlp-go</code>: every track downloads to tmp first, then plays as a ready local file — no streaming, no yt-dlp, no browser at all.</p>
       </div>
 
       <div class="box">
@@ -125,8 +125,9 @@
         <pre>$ curl -LO https://github.com/andrew1284prod/PlayListPlayer/releases/latest/download/PlaylistPlayer-Build7-x86_64.AppImage
 $ chmod +x PlaylistPlayer-Build7-x86_64.AppImage
 $ ./PlaylistPlayer-Build7-x86_64.AppImage</pre>
-        <p style="margin:10px 0 0;color:var(--dim)" data-en-html="The AppImage <b>is</b> the installer: it bundles the player, mpv (glibc&nbsp;2.35 build, runs on any distro with glibc ≥ 2.35) and yt-dlp, installs into user space — no sudo, no package manager — then launches. Only host dep: ffmpeg/ffprobe (visualizer/waveform). <code>--install-only</code> installs without launching." data-ru-html="AppImage — он же установщик: внутри плеер, mpv (сборка под glibc&nbsp;2.35, работает на любом дистре с glibc ≥ 2.35) и yt-dlp; ставит всё в юзерспейс — без sudo и пакетного менеджера — и запускает. Единственная зависимость хоста: ffmpeg/ffprobe (визуализатор/waveform). <code>--install-only</code> — только установка, без запуска.">The AppImage <b>is</b> the installer: it bundles the player, mpv (glibc&nbsp;2.35 build,
-        runs on any distro with glibc ≥ 2.35) and yt-dlp, installs into user space — no sudo,
+        <p style="margin:10px 0 0;color:var(--dim)" data-en-html="The AppImage <b>is</b> the installer: it bundles the player, mpv (glibc&nbsp;2.35 build, runs on any distro with glibc ≥ 2.35) and ytdlp-go (the player's own lightweight YouTube extractor — yt-dlp is no longer bundled or needed), installs into user space — no sudo, no package manager — then launches. Only host dep: ffmpeg/ffprobe (visualizer/waveform). <code>--install-only</code> installs without launching." data-ru-html="AppImage — он же установщик: внутри плеер, mpv (сборка под glibc&nbsp;2.35, работает на любом дистре с glibc ≥ 2.35) и ytdlp-go (собственный лёгкий экстрактор плеера для YouTube — yt-dlp больше не бандлится и не нужен); ставит всё в юзерспейс — без sudo и пакетного менеджера — и запускает. Единственная зависимость хоста: ffmpeg/ffprobe (визуализатор/waveform). <code>--install-only</code> — только установка, без запуска.">The AppImage <b>is</b> the installer: it bundles the player, mpv (glibc&nbsp;2.35 build,
+        runs on any distro with glibc ≥ 2.35) and <code>ytdlp-go</code> (the player's own lightweight
+        YouTube extractor — yt-dlp is no longer bundled or needed), installs into user space — no sudo,
         no package manager — then launches. Only host dep: ffmpeg/ffprobe (visualizer/waveform).
         <code>--install-only</code> installs without launching.</p>
         <p style="margin:14px 0 0">
@@ -137,10 +138,12 @@ $ ./PlaylistPlayer-Build7-x86_64.AppImage</pre>
 
       <div class="box">
         <h2>── <span data-en="inside" data-ru="что внутри">inside</span> ──</h2>
-        <ul id="insideList" data-en-html="<li>Go + tcell TUI, single static binary (build-7.0.0)</li><li>cava 1.0 visualizer (exact core port, 44.1 kHz stereo) under the disc, pause-on-unfocus</li><li>bundled mpv + yt-dlp — zero setup, system copies are fallback</li><li>spinning Braille disc, waveform (ffmpeg RMS, cached), synced lyrics</li><li>settings right in the TUI (<code>s</code>), self-updater (<code>plp-update</code>), uninstall from settings</li><li>after install: <code>plp</code> · <code>plp-config</code> · <code>plp-update</code></li>" data-ru-html="<li>Go + tcell TUI, один статичный бинарник (build-7.0.0)</li><li>визуализатор cava 1.0 (точный порт ядра, 44.1 kHz stereo) под диском, пауза при потере фокуса</li><li>в комплекте mpv + yt-dlp — нулевая настройка, системные копии как запасной вариант</li><li>крутящийся Braille-диск, waveform (ffmpeg RMS, кэш), синхронные тексты</li><li>настройки прямо в TUI (<code>s</code>), self-updater (<code>plp-update</code>), удаление из настроек</li><li>после установки: <code>plp</code> · <code>plp-config</code> · <code>plp-update</code></li>">
-          <li>Go + tcell TUI, single static binary (build-7.0.0)</li>
+        <ul id="insideList" data-en-html="<li>Go + tcell TUI, single static binary (build-7.1.0)</li><li>cava 1.0 visualizer (exact core port, 44.1 kHz stereo) under the disc, pause-on-unfocus</li><li>own <code>ytdlp-go</code> extractor (7 MB, no Python) instead of yt-dlp — YouTube tracks download to tmp first and play as ready local files; yt-dlp is gone from the bundle</li><li>side <b>DOWNLOADS</b> panel next to the queue: shows what is downloading right now, with progress</li><li>bundled mpv + ytdlp-go — zero setup, system copies are fallback</li><li>spinning Braille disc, waveform (ffmpeg RMS, cached), synced lyrics</li><li>settings right in the TUI (<code>s</code>), self-updater (<code>plp-update</code>), uninstall from settings</li><li>after install: <code>plp</code> · <code>plp-config</code> · <code>plp-update</code></li>" data-ru-html="<li>Go + tcell TUI, один статичный бинарник (build-7.1.0)</li><li>визуализатор cava 1.0 (точный порт ядра, 44.1 kHz stereo) под диском, пауза при потере фокуса</li><li>собственный экстрактор <code>ytdlp-go</code> (7 MB, без Python) вместо yt-dlp — треки с YouTube сначала качаются в tmp и играют готовыми файлами; yt-dlp из бандла убран</li><li>сбоку от очереди панель <b>Загрузки</b>: показывает, что качается прямо сейчас, с прогрессом</li><li>в комплекте mpv + ytdlp-go — нулевая настройка, системные копии как запасной вариант</li><li>крутящийся Braille-диск, waveform (ffmpeg RMS, кэш), синхронные тексты</li><li>настройки прямо в TUI (<code>s</code>), self-updater (<code>plp-update</code>), удаление из настроек</li><li>после установки: <code>plp</code> · <code>plp-config</code> · <code>plp-update</code></li>">
+          <li>Go + tcell TUI, single static binary (build-7.1.0)</li>
           <li>cava 1.0 visualizer (exact core port, 44.1 kHz stereo) under the disc, pause-on-unfocus</li>
-          <li>bundled mpv + yt-dlp — zero setup, system copies are fallback</li>
+          <li>own <code>ytdlp-go</code> extractor (7 MB, no Python) instead of yt-dlp — YouTube tracks download to tmp first and play as ready local files; yt-dlp is gone from the bundle</li>
+          <li>side <b>DOWNLOADS</b> panel next to the queue: shows what is downloading right now, with progress</li>
+          <li>bundled mpv + ytdlp-go — zero setup, system copies are fallback</li>
           <li>spinning Braille disc, waveform (ffmpeg RMS, cached), synced lyrics</li>
           <li>settings right in the TUI (<code>s</code>), self-updater (<code>plp-update</code>), uninstall from settings</li>
           <li>after install: <code>plp</code> · <code>plp-config</code> · <code>plp-update</code></li>
@@ -159,7 +162,7 @@ $ ./PlaylistPlayer-Build7-x86_64.AppImage</pre>
         </div>
       </div>
 
-      <p class="foot" data-en-html="build-7.0.0 · SHA-256 09fbcf4cb281c5e3… · AI-Assisted: ideas &amp; testing by Andrew1284prod, code by AI." data-ru-html="build-7.0.0 · SHA-256 09fbcf4cb281c5e3… · AI-ассистировано: идеи и тесты — Andrew1284prod, код — ИИ.">build-7.0.0 · SHA-256 09fbcf4cb281c5e3… · AI-Assisted: ideas &amp; testing by Andrew1284prod, code by AI.</p>
+      <p class="foot" data-en-html="build-7.1.0 · SHA-256 d36b69646d50aa9b… · AI-Assisted: ideas &amp; testing by Andrew1284prod, code by AI." data-ru-html="build-7.1.0 · SHA-256 d36b69646d50aa9b… · AI-ассистировано: идеи и тесты — Andrew1284prod, код — ИИ.">build-7.1.0 · SHA-256 d36b69646d50aa9b… · AI-Assisted: ideas &amp; testing by Andrew1284prod, code by AI.</p>
     </div>
   </div>
 </div>
@@ -367,7 +370,7 @@ $("ytBtn").addEventListener("click",function(){
   if(!id){ log("youtube: could not parse video id"); return; }
   $("ytFrame").src="https://www.youtube.com/embed/"+id+"?rel=0";
   $("ytWrap").style.display="block";
-  log("youtube embed loaded: "+id+" (desktop app streams this via mpv+yt-dlp)");
+  log("youtube embed loaded: "+id+" (desktop app downloads this via ytdlp-go to tmp, then plays the file)");
 });
 
 /* waveform click/drag seek */

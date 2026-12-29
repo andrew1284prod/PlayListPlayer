@@ -10,11 +10,39 @@ import (
 
 func TestConfigDefaultsFix403(t *testing.T) {
 	conf := defaultConfig()
-	if conf.Prefetch || conf.Gapless {
-		t.Fatal("prefetch/gapless must default off (403 fix)")
+	if conf.Prefetch {
+		t.Fatal("prefetch must default off (403 fix)")
+	}
+	if conf.AudioFormat != "opus" {
+		t.Fatalf("audio format = %q, want opus", conf.AudioFormat)
 	}
 	if !conf.Shuffle || conf.Volume != 70 {
 		t.Fatal("unexpected defaults")
+	}
+}
+
+func TestParseDumpPlaylist(t *testing.T) {
+	entries, err := parseDumpPlaylist([]byte(`[{"id":"abc12345678","title":"One","duration":61},{"id":"defgh567890","title":"Two"}]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 || entries[0].Kind != "ytvideo" || entries[0].ID != "abc12345678" || entries[0].URL != "https://www.youtube.com/watch?v=abc12345678" {
+		t.Fatalf("entries[0] = %+v", entries[0])
+	}
+	if entries[0].Duration == nil || *entries[0].Duration != 61 {
+		t.Fatalf("duration = %v, want 61", entries[0].Duration)
+	}
+	if entries[1].Duration != nil {
+		t.Fatalf("missing duration must stay nil, got %v", *entries[1].Duration)
+	}
+}
+
+func TestParsePercent(t *testing.T) {
+	if v, ok := parsePercent([]byte("\rSome title: 42.5% of 3.3 MB (1.4 MB)   ")); !ok || v != 42.5 {
+		t.Fatalf("parsePercent = %v,%v want 42.5,true", v, ok)
+	}
+	if _, ok := parsePercent([]byte("no progress here")); ok {
+		t.Fatal("no percent in plain text")
 	}
 }
 

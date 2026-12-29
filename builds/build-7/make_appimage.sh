@@ -1,7 +1,8 @@
 #!/bin/sh
 # Build the build-7 AppImage: the single installer. Bundles the Go binary,
-# mpv (+ libs; ./fetch_mpv_bundle.sh for the glibc-2.35 bundle) and yt-dlp.
-#   dist/PlaylistPlayer-Build6-<arch>.AppImage
+# mpv (+ libs; ./fetch_mpv_bundle.sh for the glibc-2.35 bundle) and ytdlp-go
+# (own lightweight YouTube extractor, github.com/Andrew1284prod/ytdlp-go).
+#   dist/PlaylistPlayer-Build7-<arch>.AppImage
 # Host dep only: ffmpeg/ffprobe (visualizer/waveform/metadata), optional.
 set -eu
 cd "$(dirname "$0")"
@@ -21,22 +22,24 @@ mkdir -p dist AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icon
 "$GO" build -trimpath -ldflags="-s -w" -o AppDir/usr/bin/plp .
 chmod 755 AppDir/AppRun AppDir/usr/bin/plp
 
-# Bundle yt-dlp (official standalone binary, cached in dist/cache).
+# Bundle ytdlp-go (own extractor binary, cached in dist/cache).
 mkdir -p dist/cache
+YTDLP_GO_VERSION="v0.4.1"
 case "$ARCH" in
-    aarch64|arm64) YTDLP_ASSET=yt-dlp_linux_aarch64 ;;
-    *) YTDLP_ASSET=yt-dlp_linux ;;
+    aarch64|arm64) YTDLP_GO_ASSET=ytdlp-go_linux_arm64 ;;
+    *) YTDLP_GO_ASSET=ytdlp-go_linux_amd64 ;;
 esac
-if [ ! -x "dist/cache/$YTDLP_ASSET" ]; then
-    echo "downloading yt-dlp ($YTDLP_ASSET) ..."
+if [ ! -x "dist/cache/$YTDLP_GO_ASSET" ]; then
+    echo "downloading ytdlp-go $YTDLP_GO_VERSION ($YTDLP_GO_ASSET) ..."
     curl -fL --max-time 300 \
-        "https://github.com/yt-dlp/yt-dlp/releases/latest/download/$YTDLP_ASSET" \
-        -o "dist/cache/$YTDLP_ASSET.tmp"
-    mv "dist/cache/$YTDLP_ASSET.tmp" "dist/cache/$YTDLP_ASSET"
-    chmod 755 "dist/cache/$YTDLP_ASSET"
+        "https://github.com/Andrew1284prod/ytdlp-go/releases/download/$YTDLP_GO_VERSION/$YTDLP_GO_ASSET" \
+        -o "dist/cache/$YTDLP_GO_ASSET.tmp"
+    mv "dist/cache/$YTDLP_GO_ASSET.tmp" "dist/cache/$YTDLP_GO_ASSET"
+    chmod 755 "dist/cache/$YTDLP_GO_ASSET"
 fi
-cp "dist/cache/$YTDLP_ASSET" AppDir/usr/bin/yt-dlp
-chmod 755 AppDir/usr/bin/yt-dlp
+rm -f AppDir/usr/bin/yt-dlp
+cp "dist/cache/$YTDLP_GO_ASSET" AppDir/usr/bin/ytdlp-go
+chmod 755 AppDir/usr/bin/ytdlp-go
 
 # Bundle mpv + every lib it needs (except ld-linux/libc: the loader and
 # libc must come from the target system). Preferred source:

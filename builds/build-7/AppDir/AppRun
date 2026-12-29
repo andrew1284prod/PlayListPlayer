@@ -1,9 +1,9 @@
 #!/bin/sh
-# PlaylistPlayer build-6 AppImage: THE installer.
-# Installs the bundled Go binary + bundled mpv/yt-dlp (with mpv libs)
+# PlaylistPlayer build-7 AppImage: THE installer.
+# Installs the bundled Go binary + bundled mpv/ytdlp-go (with mpv libs)
 # to ~/.local/share/playlistplayer, writes launcher wrappers into
 # ~/.local/bin (plp, plp-config, plp-update, ...), then launches plp.
-# Bundled deps are preferred; system mpv/yt-dlp are the fallback.
+# Bundled deps are preferred; system mpv/ytdlp-go are the fallback.
 # ffmpeg/ffprobe stay host deps (visualizer/waveform only).
 set -eu
 
@@ -43,7 +43,7 @@ fi
 chmod 755 "$TARGET/plp" 2>/dev/null || true
 
 # Bundled deps next to the installed binary; launcher wrappers put them first in PATH.
-for dep in mpv yt-dlp; do
+for dep in mpv ytdlp-go; do
     if [ -f "$BUNDLED_BIN/$dep" ]; then
         cp "$BUNDLED_BIN/$dep" "$DEPS/bin/$dep.tmp"
         chmod 755 "$DEPS/bin/$dep.tmp"
@@ -62,7 +62,7 @@ DEPS="$DEPS"
 if [ -x "\$DEPS/bin/mpv" ] && LD_LIBRARY_PATH="\$DEPS/lib" "\$DEPS/bin/mpv" --version >/dev/null 2>&1; then
     export PATH="\$DEPS/bin:\$PATH"
     export LD_LIBRARY_PATH="\$DEPS/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
-elif [ -x "\$DEPS/bin/yt-dlp" ]; then
+elif [ -x "\$DEPS/bin/ytdlp-go" ]; then
     export PATH="\$DEPS/bin:\$PATH"
 fi
 exec -a "\$0" "\$TARGET/plp" "\$@"
@@ -102,21 +102,23 @@ if [ "$mpv_ok" != "1" ]; then
     exit 1
 fi
 
-if [ ! -x "$DEPS/bin/yt-dlp" ] && ! command -v yt-dlp >/dev/null 2>&1; then
-    echo "yt-dlp not found, downloading standalone binary to $DEPS/bin ..."
+if [ ! -x "$DEPS/bin/ytdlp-go" ] && ! command -v ytdlp-go >/dev/null 2>&1; then
+    echo "ytdlp-go not found, downloading standalone binary to $DEPS/bin ..."
     case "$(uname -m)" in
-        aarch64|arm64) asset=yt-dlp_linux_aarch64 ;;
-        *) asset=yt-dlp_linux ;;
+        aarch64|arm64) asset=ytdlp-go_linux_arm64 ;;
+        *) asset=ytdlp-go_linux_amd64 ;;
     esac
     if command -v curl >/dev/null 2>&1 && \
-       curl -fsSL --max-time 120 "https://github.com/yt-dlp/yt-dlp/releases/latest/download/$asset" -o "$DEPS/bin/yt-dlp.tmp"; then
-        mv "$DEPS/bin/yt-dlp.tmp" "$DEPS/bin/yt-dlp"
-        chmod 755 "$DEPS/bin/yt-dlp"
+       curl -fsSL --max-time 120 "https://github.com/Andrew1284prod/ytdlp-go/releases/latest/download/$asset" -o "$DEPS/bin/ytdlp-go.tmp"; then
+        mv "$DEPS/bin/ytdlp-go.tmp" "$DEPS/bin/ytdlp-go"
+        chmod 755 "$DEPS/bin/ytdlp-go"
     else
-        rm -f "$DEPS/bin/yt-dlp.tmp"
-        echo "warning: could not download yt-dlp. $(distro_hint yt-dlp)" >&2
+        rm -f "$DEPS/bin/ytdlp-go.tmp"
+        echo "warning: could not download ytdlp-go. $(distro_hint ytdlp-go)" >&2
     fi
 fi
+# build-7.1+: yt-dlp is no longer used; drop a stale bundled copy if present.
+rm -f "$DEPS/bin/yt-dlp"
 
 command -v ffmpeg >/dev/null 2>&1 || echo "warning: ffmpeg/ffprobe not found, visualizer/waveform limited. $(distro_hint ffmpeg)" >&2
 

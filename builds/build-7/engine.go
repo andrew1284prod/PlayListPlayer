@@ -107,19 +107,7 @@ func (e *MpvEngine) Start(url string) error {
 	_ = os.Remove(e.sockPath)
 	argv := []string{"mpv", "--no-video", "--input-ipc-server=" + e.sockPath,
 		fmt.Sprintf("--volume=%d", e.conf.Volume),
-		"--ytdl-format=" + e.conf.YtdlFormat, "--term-osd-bar=no", "--really-quiet"}
-	if e.conf.Shuffle {
-		argv = append(argv, "--shuffle")
-	}
-	if e.conf.Loop {
-		argv = append(argv, "--loop-playlist=inf")
-	}
-	if e.conf.Prefetch {
-		argv = append(argv, "--prefetch-playlist=yes")
-	}
-	if e.conf.Gapless {
-		argv = append(argv, "--gapless-audio=yes")
-	}
+		"--term-osd-bar=no", "--really-quiet"}
 	if e.conf.Loudnorm {
 		argv = append(argv, "--af=loudnorm")
 	}

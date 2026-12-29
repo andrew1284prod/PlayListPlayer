@@ -14,13 +14,13 @@ import (
 
 const (
 	BuildName = "build-7"
-	Version   = "7.0.0"
+	Version   = "7.1.0"
 	taglineGH = "https://github.com/andrew1284prod/PlayListPlayer"
 )
 
 var (
 	appDir       string
-	githubRawURL = taglineGH + "/raw/refs/heads/main/builds/build-6/"
+	githubRawURL = taglineGH + "/raw/refs/heads/main/builds/build-7/"
 )
 
 func init() {
@@ -70,11 +70,10 @@ type Config struct {
 	Lang               string   `json:"lang"`
 	PlaylistURL        string   `json:"playlist_url"`
 	Volume             int      `json:"volume"`
-	YtdlFormat         string   `json:"ytdl_format"`
+	AudioFormat        string   `json:"audio_format"`
 	Shuffle            bool     `json:"shuffle"`
 	Loop               bool     `json:"loop"`
 	Prefetch           bool     `json:"prefetch"`
-	Gapless            bool     `json:"gapless"`
 	Loudnorm           bool     `json:"loudnorm"`
 	AllowNotifications bool     `json:"allow_notifications"`
 	CacheStreams       bool     `json:"cache_streams"`
@@ -96,7 +95,7 @@ type Config struct {
 	extra              map[string]json.RawMessage
 }
 
-var boolKeys = []string{"shuffle", "loop", "prefetch", "gapless", "loudnorm",
+var boolKeys = []string{"shuffle", "loop", "prefetch", "loudnorm",
 	"allow_notifications", "cache_streams", "waveform_smooth", "restore_session"}
 
 func sysLang() string {
@@ -114,7 +113,7 @@ func sysLang() string {
 
 func defaultConfig() Config {
 	return Config{
-		Lang: "en", Volume: 70, YtdlFormat: "bestaudio",
+		Lang: "en", Volume: 70, AudioFormat: "opus",
 		Shuffle: true, Loop: true, Loudnorm: true, AllowNotifications: true,
 		WaveformSmooth: true, RestoreSession: true,
 		Theme: "catppuccin", VizStyle: "cava", Artwork: "disc",
@@ -187,8 +186,8 @@ func loadConfig() Config {
 	if conf.Volume > 130 {
 		conf.Volume = 130
 	}
-	if conf.YtdlFormat == "" {
-		conf.YtdlFormat = "bestaudio"
+	if !contains([]string{"opus", "orig", "mp3", "m4a", "flac", "wav"}, conf.AudioFormat) {
+		conf.AudioFormat = "opus"
 	}
 	themes := append([]string{}, themeNames...)
 	if _, _, ok := loadCustomColors(); ok {
@@ -440,17 +439,17 @@ var stringsTable = map[string]map[string]string{
 		"engine": "Движок", "viz": "Визуалайзер", "volume": "Громкость",
 		"playlist": "Плейлист", "track": "Трек", "artist": "Артист", "album": "Альбом",
 		"hints":    "p пауза  n/b след/пред  ←/→ ±5s  ↑/↓ очередь  Enter играть  s настройки  t лог  ? справка  q выход",
-		"settings": "Настройки (build-6)", "back": "Назад к плееру",
-		"url": "Ссылка плейлиста (YouTube или файл)", "quality": "Качество аудио",
+		"settings": "Настройки (build-7)", "back": "Назад к плееру",
+		"url": "Ссылка плейлиста (YouTube или файл)", "audio_format": "Формат скачивания (в tmp)",
 		"shuffle": "Случайный порядок", "loop": "Повтор плейлиста",
-		"prefetch": "Предзагрузка (может давать 403)", "gapless": "Без пауз между треками (может давать 403)",
+		"prefetch": "Качать следующий трек заранее",
 		"loudnorm": "Нормализация звука", "notifications": "Уведомления",
 		"theme": "Тема оформления", "viz_style": "Стиль визуалайзера", "spin": "Скорость вращения диска",
 		"language": "Язык", "reset": "Сбросить настройки по умолчанию",
 		"uninstall": "Удалить plp с этого ПК", "uninstall_confirm": "Нажми Enter ещё раз — удалить plp (программу, команды, ярлык). Конфиг/кеш останутся.",
 		"uninstall_done": "plp удалён. Можно закрыть терминал.", "uninstall_err": "Ошибка удаления",
 		"saved": "Сохранено", "url_saved": "Ссылка сохранена", "edit_hint": "Enter подтвердить, Esc отмена",
-		"title": "PlaylistPlayer — build-6", "too_small": "Терминал слишком мал (минимум 90x32)",
+		"title": "PlaylistPlayer — build-7", "too_small": "Терминал слишком мал (минимум 90x32)",
 		"on": "вкл", "off": "выкл", "retrying": "Ошибка отрезка, повтор со свежей ссылкой",
 		"state_play": "Играет", "state_pause": "Пауза", "state_load": "Загрузка",
 		"apply_restart": "Применится после рестарта движка",
@@ -464,10 +463,12 @@ var stringsTable = map[string]map[string]string{
 		"hover_wave": "прогресс: клик/драг — перемотка, колесо — ±10s", "hover_queue": "очередь: клик — выбор, даблклик — играть, ПКМ — убрать", "hover_volume": "громкость: клик/драг/колесо",
 		"grad_style": "Градиент фона", "accent_override": "Акцент (поверх темы)", "border_style": "Стиль рамок",
 		"disc_style": "Стиль диска", "disc_scale": "Размер диска",
-		"wheel_seek_sec": "Прокрутка колесом мыши (сек за тик)",
-		"settings_btn":   "настройки",
-		"cache_streams":  "Кэшировать потоки YouTube",
-		"artwork":        "Артворк слева", "wave_smooth": "Waveform smooth", "restore_session": "Восстанавливать сессию",
+		"wheel_seek_sec":  "Прокрутка колесом мыши (сек за тик)",
+		"settings_btn":    "настройки",
+		"cache_streams":   "Использовать скачанное из tmp повторно",
+		"downloads_title": "Загрузки", "downloading_nothing": "ничего не качается",
+		"download_failed": "Скачивание не удалось", "playlist_failed": "Не удалось развернуть плейлист",
+		"artwork": "Артворк слева", "wave_smooth": "Waveform smooth", "restore_session": "Восстанавливать сессию",
 		"settings_save": "s — сохранить и выйти, Esc — отмена",
 		"downloading":   "Качаю...", "saved_to": "Сохранено в", "already_local": "Уже локальный файл",
 	},
@@ -476,17 +477,17 @@ var stringsTable = map[string]map[string]string{
 		"engine": "Engine", "viz": "Visualizer", "volume": "Volume",
 		"playlist": "Playlist", "track": "Track", "artist": "Artist", "album": "Album",
 		"hints":    "p pause  n/b next/prev  L/R ±5s  U/D queue  Enter play  s settings  t log  ? help  q quit",
-		"settings": "Settings (build-6)", "back": "Back to player",
-		"url": "Playlist URL (YouTube or file)", "quality": "Audio quality",
+		"settings": "Settings (build-7)", "back": "Back to player",
+		"url": "Playlist URL (YouTube or file)", "audio_format": "Download format (to tmp)",
 		"shuffle": "Shuffle", "loop": "Loop playlist",
-		"prefetch": "Prefetch (may cause 403)", "gapless": "Gapless (may cause 403)",
+		"prefetch": "Prefetch next track",
 		"loudnorm": "Loudness normalization", "notifications": "Notifications",
 		"theme": "Color theme", "viz_style": "Visualizer style", "spin": "Record spin speed",
 		"language": "Language", "reset": "Reset defaults",
 		"uninstall": "Uninstall plp from this PC", "uninstall_confirm": "Press Enter again to uninstall plp (app, commands, desktop entry). Config/cache will be kept.",
 		"uninstall_done": "plp uninstalled. You can close the terminal.", "uninstall_err": "Uninstall error",
 		"saved": "Saved", "url_saved": "URL saved", "edit_hint": "Enter confirm, Esc cancel",
-		"title": "PlaylistPlayer — build-6", "too_small": "Terminal too small (min 90x32)",
+		"title": "PlaylistPlayer — build-7", "too_small": "Terminal too small (min 90x32)",
 		"on": "on", "off": "off", "retrying": "Segment error, retrying with a fresh stream",
 		"state_play": "Playing", "state_pause": "Paused", "state_load": "Loading",
 		"apply_restart": "Applies after engine restart",
@@ -500,10 +501,12 @@ var stringsTable = map[string]map[string]string{
 		"hover_wave": "progress: click/drag — seek, wheel — ±10s", "hover_queue": "queue: click — select, double-click — play, right-click — remove", "hover_volume": "volume: click/drag/wheel",
 		"grad_style": "Background gradient", "accent_override": "Accent override", "border_style": "Border style",
 		"disc_style": "Disc style", "disc_scale": "Disc size",
-		"wheel_seek_sec": "Mouse wheel seek (sec per tick)",
-		"settings_btn":   "settings",
-		"cache_streams":  "Cache YouTube streams",
-		"artwork":        "Left artwork", "wave_smooth": "Waveform smooth", "restore_session": "Restore session",
+		"wheel_seek_sec":  "Mouse wheel seek (sec per tick)",
+		"settings_btn":    "settings",
+		"cache_streams":   "Reuse tmp downloads",
+		"downloads_title": "DOWNLOADS", "downloading_nothing": "nothing downloading",
+		"download_failed": "Download failed", "playlist_failed": "Failed to expand playlist",
+		"artwork": "Left artwork", "wave_smooth": "Waveform smooth", "restore_session": "Restore session",
 		"settings_save": "s — save & exit, Esc — cancel",
 		"downloading":   "Downloading...", "saved_to": "Saved to", "already_local": "Already a local file",
 	},

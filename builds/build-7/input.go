@@ -25,20 +25,13 @@ func (a *App) settingsRowsFor(conf *Config) []setRow {
 		}
 		return a.t("off")
 	}
-	quality := conf.YtdlFormat
-	for name, val := range qualityMap {
-		if val == conf.YtdlFormat {
-			quality = name
-		}
-	}
 	return []setRow{
 		{"url", a.t("url"), "text", clipStr(conf.PlaylistURL, 60)},
-		{"quality", a.t("quality"), "cycle", quality},
+		{"audio_format", a.t("audio_format"), "cycle", conf.AudioFormat},
 		{"volume", a.t("volume"), "slider", fmt.Sprintf("%d%%", conf.Volume)},
 		{"shuffle", a.t("shuffle"), "toggle", onoff(conf.Shuffle)},
 		{"loop", a.t("loop"), "toggle", onoff(conf.Loop)},
 		{"prefetch", a.t("prefetch"), "toggle", onoff(conf.Prefetch)},
-		{"gapless", a.t("gapless"), "toggle", onoff(conf.Gapless)},
 		{"loudnorm", a.t("loudnorm"), "toggle", onoff(conf.Loudnorm)},
 		{"allow_notifications", a.t("notifications"), "toggle", onoff(conf.AllowNotifications)},
 		{"cache_streams", a.t("cache_streams"), "toggle", onoff(conf.CacheStreams)},
@@ -60,9 +53,6 @@ func (a *App) settingsRowsFor(conf *Config) []setRow {
 		{"back", a.t("back"), "action", "↵"},
 	}
 }
-
-var qualityMap = map[string]string{"Best": "bestaudio", "Balanced": "bestaudio[abr<=192]", "Potato": "worstaudio"}
-var qualityFormats = []string{"bestaudio", "bestaudio[abr<=192]", "worstaudio"}
 
 func langName(l string) string {
 	if l == "ru" {
@@ -87,18 +77,6 @@ func (a *App) applyRuntimeConf() {
 		return
 	}
 	a.engine.Command(2*time.Second, "set_property", "volume", a.conf.Volume)
-	shuf := "no"
-	if a.conf.Shuffle {
-		shuf = "yes"
-	}
-	a.engine.Command(2*time.Second, "set_property", "shuffle", shuf)
-	if a.current != nil && a.current.Kind == "ytplaylist" {
-		loop := "no"
-		if a.conf.Loop {
-			loop = "inf"
-		}
-		a.engine.Command(2*time.Second, "set_property", "loop-playlist", loop)
-	}
 }
 
 func cycleList(cur string, list []string, delta int) string {
@@ -113,14 +91,9 @@ func cycleList(cur string, list []string, delta int) string {
 
 func (a *App) cycleValue(key string, delta int, conf *Config) {
 	switch key {
-	case "quality":
-		cur := 0
-		for i, f := range qualityFormats {
-			if f == conf.YtdlFormat {
-				cur = i
-			}
-		}
-		conf.YtdlFormat = qualityFormats[(cur+delta+len(qualityFormats))%len(qualityFormats)]
+	case "audio_format":
+		conf.AudioFormat = cycleList(conf.AudioFormat,
+			[]string{"opus", "orig", "mp3", "m4a", "flac", "wav"}, delta)
 	case "theme":
 		names := append([]string{}, themeNames...)
 		if _, _, ok := loadCustomColors(); ok {
@@ -175,8 +148,6 @@ func (a *App) changeSetting(key string, delta int, conf *Config) {
 		conf.Loop = !conf.Loop
 	case "prefetch":
 		conf.Prefetch = !conf.Prefetch
-	case "gapless":
-		conf.Gapless = !conf.Gapless
 	case "loudnorm":
 		conf.Loudnorm = !conf.Loudnorm
 	case "allow_notifications":
