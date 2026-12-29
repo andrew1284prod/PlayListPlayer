@@ -212,11 +212,12 @@ func doUpdate() int {
 
 	goarch := runtime.GOARCH
 	uname := unameArch()
-	client := &http.Client{Timeout: 120 * time.Second}
+	apiClient := &http.Client{Timeout: 30 * time.Second}
+	client := &http.Client{Timeout: 15 * time.Minute}
 
 	url := ""
 	// Prefer release API discovery (adaptive to future asset names/installers).
-	if rel, err := fetchLatestRelease(client); err == nil {
+	if rel, err := fetchLatestRelease(apiClient); err == nil {
 		if rel.TagName != "" {
 			fmt.Printf("latest release: %s (current: %s)\n", rel.TagName, Version)
 		}

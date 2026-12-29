@@ -21,7 +21,7 @@ esac
 
 installed=0
 if [ "${PLP_APPIMAGE_OFFLINE:-0}" != "1" ] && command -v curl >/dev/null 2>&1; then
-    if curl -fsSL --max-time 120 \
+    if curl -fsSL --max-time 600 \
         "https://github.com/andrew1284prod/PlayListPlayer/releases/latest/download/plp-linux-$RELEASE_ARCH" \
         -o "$TARGET/plp.tmp" 2>/dev/null && [ -s "$TARGET/plp.tmp" ]; then
         chmod 755 "$TARGET/plp.tmp"
@@ -102,7 +102,7 @@ if [ ! -x "$DEPS/bin/ytdlp-go" ] && ! command -v ytdlp-go >/dev/null 2>&1; then
         *) asset=ytdlp-go_linux_amd64 ;;
     esac
     if command -v curl >/dev/null 2>&1 && \
-       curl -fsSL --max-time 120 "https://github.com/Andrew1284prod/ytdlp-go/releases/latest/download/$asset" -o "$DEPS/bin/ytdlp-go.tmp"; then
+       curl -fsSL --max-time 600 "https://github.com/Andrew1284prod/ytdlp-go/releases/latest/download/$asset" -o "$DEPS/bin/ytdlp-go.tmp"; then
         mv "$DEPS/bin/ytdlp-go.tmp" "$DEPS/bin/ytdlp-go"
         chmod 755 "$DEPS/bin/ytdlp-go"
     else
