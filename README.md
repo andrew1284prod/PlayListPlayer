@@ -15,6 +15,22 @@ and then plays as a ready local file, and a side **DOWNLOADS** panel
 next to the queue shows what is downloading right now. yt-dlp is no
 longer bundled or needed at all. 8.0.1 fixes helper processes launched via the `plp` wrapper inheriting the bundled mpv `LD_LIBRARY_PATH` (system ffmpeg/ffprobe failed to start, so downloads converted/verified forever and retried), and tracks now advance to the next one when they finish playing (mpv end-of-file was never detected after the single-file playback change); it also includes 8.0.0: fixes downloads are queued with priority (the playing track first, prefetch after), retried and verified before they count as downloaded, prefetches follow the actual playback order under shuffle, queue double-click/highlight work again, and the disc can be scaled past 100% to overlap the visualizer.
 
+## Build 9 experimental (in development)
+
+**build-9-experimental** is being prepared in [`builds/build-9-experimental`](builds/build-9-experimental/README.md) and is not released on GitHub yet. Goal: drop mpv completely. YouTube loading already uses our own `ytdlp-go`; playback moves to our own Go engine — system `ffmpeg` decodes the local file to PCM, a system PCM sink plays it (`paplay`/`pacat`, `pw-cat` or `aplay`), and pause, seek, volume and EOF are handled in the player itself. No mpv process, no mpv socket, no bundled mpv libraries.
+
+| | Build 7 (before ytdlp-go) | Build 8 (ytdlp-go + mpv) | Build 9 experimental |
+|---|---|---|---|
+| YouTube loading | yt-dlp bundle (~41 MB, Python), streamed through mpv | own `ytdlp-go` (7 MB, no Python): playlist expands, every track downloads to tmp first, plays as a local file | own `ytdlp-go`, same download-first flow |
+| Playback | mpv (bundled) | mpv (bundled, glibc 2.35 build + libs; system fallback) | own Go engine: `ffmpeg` decodes to PCM, system PCM sink plays it; mpv is gone |
+| mpv needed | yes | yes | no |
+| AppImage contents | player + yt-dlp + mpv + libs | player + ytdlp-go + mpv + ~200 MB libs | player + ytdlp-go only, no bundled libs |
+| AppImage size | ~95 MB | ~85 MB | 6.6 MB |
+| Host deps | ffmpeg/ffprobe (visualizer/waveform) | ffmpeg/ffprobe (download conversion, visualizer/waveform) | ffmpeg/ffprobe (playback) + `paplay`/`pacat`, `pw-cat` or `aplay` |
+| RAM while playing | mpv (~85 MB PSS reference) | mpv (~85 MB PSS reference) | ~83 MB PSS with `loudnorm` (~50 MB without)* |
+
+\* measured on build-9-experimental (player 17 MB + ffmpeg 63 MB with loudnorm + sink/visualizer ~2 MB); mpv number is a system mpv 0.42 reference. Status: local experimental folder, installed for testing on the author's machine; no release uploaded yet.
+
 ![PlaylistPlayer screenshot](screenshot.png)
 
 ## Build
@@ -78,6 +94,22 @@ cd builds/build-8 && ./make_appimage.sh && ./dist/PlaylistPlayer-Build8-x86_64.A
 ```
 
 Команды после установки: `plp` (плеер), `plp-config` (настройки), `plp-update` (обновление).
+
+## build 9 experimental (готовится)
+
+**build-9-experimental** готовится в [`builds/build-9-experimental`](builds/build-9-experimental/README.md), на GitHub пока не выложен. Цель — полностью убрать mpv. Загрузка с YouTube уже на собственном `ytdlp-go`; воспроизведение переезжает на свой движок на Go: системный `ffmpeg` декодирует локальный файл в PCM, системный PCM-приёмник выводит звук (`paplay`/`pacat`, `pw-cat` или `aplay`), а пауза, seek, громкость и EOF обрабатываются в самом плеере. Ни процесса mpv, ни сокета, ни бандленных библиотек mpv.
+
+| | Build 7 (до ytdlp-go) | Build 8 (ytdlp-go + mpv) | Build 9 experimental |
+|---|---|---|---|
+| Загрузка с YouTube | бандл yt-dlp (~41 MB, Python), стриминг через mpv | свой `ytdlp-go` (7 MB, без Python): плейлист разворачивается, каждый трек сначала качается в tmp и играет локальным файлом | свой `ytdlp-go`, та же схема «сначала скачать» |
+| Воспроизведение | mpv (в комплекте) | mpv (в комплекте, сборка под glibc 2.35 + либы; системная копия как запасной вариант) | свой движок на Go: `ffmpeg` декодирует в PCM, системный PCM-приёмник играет; mpv убран |
+| Нужен mpv | да | да | нет |
+| Что в AppImage | плеер + yt-dlp + mpv + либы | плеер + ytdlp-go + mpv + ~200 MB либ | только плеер + ytdlp-go, без бандленных либ |
+| Размер AppImage | ~95 MB | ~85 MB | 6.6 MB |
+| Зависимости хоста | ffmpeg/ffprobe (визуализатор/waveform) | ffmpeg/ffprobe (конвертация загрузок, визуализатор/waveform) | ffmpeg/ffprobe (воспроизведение) + `paplay`/`pacat`, `pw-cat` или `aplay` |
+| ОЗУ при игре | mpv (~85 MB PSS для сравнения) | mpv (~85 MB PSS для сравнения) | ~83 MB PSS с `loudnorm` (~50 MB без него)* |
+
+\* замер на build-9-experimental (плеер 17 MB + ffmpeg 63 MB с loudnorm + приёмник/визуализатор ~2 MB); цифра mpv — замер системного mpv 0.42. Статус: локальная экспериментальная папка, установлена для проверки на машине автора; релиз на GitHub пока не выкладывался.
 
 ---
 
