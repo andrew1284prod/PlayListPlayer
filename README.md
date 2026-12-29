@@ -1,5 +1,7 @@
 # PlaylistPlayer (Linux CLI)
 
+<img src="docs/icon.png" alt="PlaylistPlayer icon" width="112">
+
 **ENG**
 
 PlaylistPlayer is a lightweight terminal player for playing YouTube playlists.

@@ -1,4 +1,4 @@
-СТАТУС: build-9.0.0 готов и установлен (builds/build-9, AppImage 52781cdf…, plp-linux-amd64 09ce4961…); build-8 в builds/build-8 (8.0.1). Риски: звук не проверялся на слух автотестами (volume=0), пауза ~100 мс буфера приёмника, нужен системный ffmpeg/ffprobe, loudnorm добавляет памяти.
+СТАТУС: build-9.0.0 готов и установлен (builds/build-9, AppImage 4c19ef51…, plp-linux-amd64 c19657e3…); build-8 в builds/build-8 (8.0.1). Риски: звук не проверялся на слух автотестами (volume=0), пауза ~100 мс буфера приёмника, нужен системный ffmpeg/ffprobe, loudnorm добавляет памяти.
 
 2026-12-08 — Битый/невалидный configs/config.json ронял run_mpv.py с JSONDecodeError трейсом.
 - run_mpv.py:35 — json.load без try/except.
@@ -219,3 +219,11 @@ ffmpeg still host dep. Reinstalled fixed build into ~/.local.
 
 - 2026-12-29 (доп. 2) Повторный живой тест на медленном канале: онлайн-установка AppImage прошла за 2:06 (7.99 MB, ~63 KB/s), а `plp-update` за 500с успел скачать только 4.5 MB из 7.99 MB (~9 KB/s; прямой curl в этот момент тоже давал ~11 KB/s). Таймаут 15 мин/600с мог не хватить на таком канале. Подняли: Go-клиент скачивания 30 мин (API-клиент 30с), в AppRun `curl --max-time` 1800с для `plp-linux-*` и `ytdlp-go`. Пересобраны ассеты: AppImage sha256 4c19ef51ed532135e2a766d8a2acca41dcb0afcf27bc283bf2e114947074dbcd, plp-linux-amd64 sha256 c19657e398b765a0323df19413a5a065ade7ff63cdce837027313d7af41e79b3; сайт/релиз/tag обновлены.
 - 2026-12-29 (доп. 3) Живая проверка финальных ассетов: онлайн-установка AppImage в чистый HOME скачала plp-linux-amd64 из latest-релиза за 2:06 и поставила plp 9.0.0 (build-9); `plp-update` в чистом HOME нашёл build-9.0.0, скачал plp-linux-amd64 за 6:12 на медленном канале (~21 KB/s), завершился `updated: .../plp - restart plp` с кодом 0, sha256 установленного бинарника c19657e398b765a0323df19413a5a065ade7ff63cdce837027313d7af41e79b3 совпал с релизным. Сайт/README отдают build 9.0.0 без сравнений с ранними билдами; релиз build-9.0.0 — latest, ассеты и digest на GitHub совпадают с локальными.
+
+2026-12-29 — новый значок/аватар plp, чистка сайта и свежий скриншот build-9.
+- docs/icon.svg, docs/icon.png (256px): тёмный скруглённый квадрат в палитре сайта, розовый винил с play-треугольником; favicon/иконка в шапке сайта и в README.
+- builds/build-9/AppDir/usr/share/icons/hicolor/scalable/apps/playlistplayer.svg заменён тем же SVG; desktop Comment обновлён с «build-2 TUI, spinning vinyl» на «Terminal player for YouTube playlists».
+- docs/index.html: убраны live browser demo (#demoBox), его JS/CSS и декор (bar, фейковые TUI-подсказки); остались build-9 блок, скриншот, установка, что внутри, клавиши, EN/RU переключатель.
+- docs/screenshot.png и screenshot.png заменены на скриншот build-9 из буфера (1540x837, панель «Загрузки»).
+- Проверено: HTML-парсер без ошибок/незакрытых тегов, дубли id отсутствуют, demoBox/id=plp удалены; файлы на месте; локальная выдача и live-сайт после push.
+- Не проверено/риски: AppImage и релизный ассет build-9.0.0 не пересобирались, поэтому внутри опубликованного AppImage и в dist осталась старая иконка до следующей сборки/релиза; иконка в реальном launcher/трее не смотрелась (AppRun не ставит desktop/icon).
