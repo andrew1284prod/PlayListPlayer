@@ -176,7 +176,9 @@ func verifyAudioFile(path string, expected *float64) bool {
 	if _, err := exec.LookPath("ffprobe"); err != nil {
 		return true // size-only check when ffprobe is unavailable
 	}
-	out, err := exec.Command("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path).Output()
+	fc := exec.Command("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path)
+	fc.Env = cleanHelperEnv()
+	out, err := fc.Output()
 	if err != nil {
 		return false
 	}
@@ -331,6 +333,7 @@ func expandPlaylist(url string) ([]Entry, error) {
 		return nil, fmt.Errorf("ytdlp-go not found")
 	}
 	cmd := exec.Command(bin, "--dump-playlist", url)
+	cmd.Env = cleanHelperEnv()
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, err

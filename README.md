@@ -13,13 +13,13 @@ Since 7.1.0 YouTube loading runs on the player's own
 yt-dlp. Playlists expand through it, every track downloads to tmp first
 and then plays as a ready local file, and a side **DOWNLOADS** panel
 next to the queue shows what is downloading right now. yt-dlp is no
-longer bundled or needed at all. 8.0.0 hardens that path: downloads are queued with priority (the playing track first, prefetch after), retried and verified before they count as downloaded, prefetches follow the actual playback order under shuffle, queue double-click/highlight work again, and the disc can be scaled past 100% to overlap the visualizer.
+longer bundled or needed at all. 8.0.1 fixes helper processes launched via the `plp` wrapper inheriting the bundled mpv `LD_LIBRARY_PATH` (system ffmpeg/ffprobe failed to start, so downloads converted/verified forever and retried); it also includes 8.0.0: fixes downloads are queued with priority (the playing track first, prefetch after), retried and verified before they count as downloaded, prefetches follow the actual playback order under shuffle, queue double-click/highlight work again, and the disc can be scaled past 100% to overlap the visualizer.
 
 ![PlaylistPlayer screenshot](screenshot.png)
 
 ## Build
 
-Current build: [build-8](builds/build-8/README.md) (`build-8.0.0`)
+Current build: [build-8](builds/build-8/README.md) (`build-8.0.1`)
 
 - Go + tcell TUI, static binary
 - mpv + own ytdlp-go + ffmpeg/parec/ffprobe for playback, downloads, metadata, waveform and visualizer
@@ -55,11 +55,11 @@ PlaylistPlayer — лёгкий терминальный плеер для пл�
 задачу, — вместо yt-dlp. Плейлисты разворачиваются через него, каждый
 трек сначала качается в tmp и потом играет готовым локальным файлом,
 а сбоку от очереди — панель **Загрузки** с тем, что качается прямо
-сейчас. yt-dlp больше не бандлится и не нужен вообще. 8.0.0 ужесточает этот путь: загрузки идут очередью с приоритетом (сначала играющий трек, потом предзагрузка), повторяются и проверяются, прежде чем считаться скачанными, предзагрузка следует реальному порядку воспроизведения при шафле, двойной клик и подсветка в очереди снова работают, а размер диска можно увеличить за 100% с вылетом на визуализатор.
+сейчас. yt-dlp больше не бандлится и не нужен вообще. 8.0.1 чинит запуск вспомогательных процессов через обёртку `plp`: они наследовали `LD_LIBRARY_PATH` бандленного mpv (системные ffmpeg/ffprobe не стартовали, из-за чего скачивание вечно не конвертировалось/не проверялось и уходило в ретраи); а также всё из 8.0.0: загрузки идут очередью с приоритетом (сначала играющий трек, потом предзагрузка), повторяются и проверяются, прежде чем считаться скачанными, предзагрузка следует реальному порядку воспроизведения при шафле, двойной клик и подсветка в очереди снова работают, а размер диска можно увеличить за 100% с вылетом на визуализатор.
 
 ## Билд
 
-Актуальный билд: [build-8](builds/build-8/README.md) (`build-8.0.0`)
+Актуальный билд: [build-8](builds/build-8/README.md) (`build-8.0.1`)
 
 - Go + tcell TUI, статичный бинарник
 - mpv + свой ytdlp-go + ffmpeg/parec/ffprobe для воспроизведения, скачивания, метаданных, waveform и визуалайзера

@@ -85,6 +85,7 @@ func (v *Visualizer) Start() {
 	}
 	for _, c := range candidates {
 		cmd := exec.Command(c.argv[0], c.argv[1:]...)
+		cmd.Env = cleanHelperEnv()
 		stdout, err := cmd.StdoutPipe()
 		if err != nil {
 			continue
@@ -385,6 +386,7 @@ func computeWaveformRaw(path string) []float64 {
 		return nil
 	}
 	cmd := exec.Command("ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", "8000", "-f", "s16le", "-")
+	cmd.Env = cleanHelperEnv()
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil
@@ -534,9 +536,11 @@ func probeEntry(entry *Entry) {
 		if _, err := exec.LookPath("ffprobe"); err != nil {
 			return
 		}
-		out, err := exec.Command("ffprobe", "-v", "error", "-show_entries",
+		pc := exec.Command("ffprobe", "-v", "error", "-show_entries",
 			"format=duration,size,bit_rate:format_tags=title,artist,album,date:stream=codec_name,codec_type",
-			"-of", "json", entry.Path).Output()
+			"-of", "json", entry.Path)
+		pc.Env = cleanHelperEnv()
+		out, err := pc.Output()
 		if err != nil || json.Unmarshal(out, &data) != nil {
 			return
 		}
@@ -691,6 +695,7 @@ func finalNameForStaging(path string) string {
 
 func downloadOnceAttempt(ctx context.Context, bin, url, tmpl, format, destDir string, before map[string]bool, onProgress func(float64)) string {
 	cmd := exec.CommandContext(ctx, bin, "--audio-format", format, "-o", tmpl, url)
+	cmd.Env = cleanHelperEnv()
 	cmd.Stdout = nil
 	stderr, err := cmd.StderrPipe()
 	if err != nil {

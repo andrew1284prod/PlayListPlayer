@@ -1,5 +1,5 @@
 #!/bin/sh
-# PlaylistPlayer build-7 AppImage: THE installer.
+# PlaylistPlayer build-8 AppImage: THE installer.
 # Installs the bundled Go binary + bundled mpv/ytdlp-go (with mpv libs)
 # to ~/.local/share/playlistplayer, writes launcher wrappers into
 # ~/.local/bin (plp, plp-config, plp-update, ...), then launches plp.

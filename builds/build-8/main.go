@@ -16,6 +16,22 @@ import (
 	"github.com/gdamore/tcell/v2"
 )
 
+// cleanHelperEnv returns the process environment without LD_LIBRARY_PATH.
+// The launcher sets it so the bundled mpv finds its own libraries, but
+// system helpers (ffmpeg, ffprobe, parec) and ytdlp-go's ffmpeg calls break
+// when the old bundled libstdc++/libm shadow the system ones.
+func cleanHelperEnv() []string {
+	env := os.Environ()
+	out := env[:0]
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "LD_LIBRARY_PATH=") {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
+
 func doCheck(conf *Config) int {
 	ok := true
 	fmt.Printf("PlaylistPlayer %s (%s)\n", Version, BuildName)
@@ -31,7 +47,11 @@ func doCheck(conf *Config) int {
 		}
 		fmt.Printf("%s: %s\n", cmdName, p)
 		if cmdName == "mpv" || cmdName == "ytdlp-go" {
-			out, err := exec.Command(cmdName, "--version").Output()
+			vc := exec.Command(cmdName, "--version")
+			if cmdName != "mpv" {
+				vc.Env = cleanHelperEnv()
+			}
+			out, err := vc.Output()
 			if err == nil && len(out) > 0 {
 				line := strings.SplitN(string(out), "\n", 2)[0]
 				fmt.Printf("  %s\n", line)

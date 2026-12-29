@@ -1053,6 +1053,7 @@ func (a *App) notifyTitle(title string) {
 	if _, err := exec.LookPath("notify-send"); err == nil {
 		cmd := exec.Command("notify-send", "-i", "audio-speakers", "Playlist Player",
 			"Playing: "+title)
+		cmd.Env = cleanHelperEnv()
 		_ = cmd.Start()
 	}
 }
