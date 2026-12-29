@@ -56,20 +56,64 @@ func (a *App) dlRetry(key string, attempt int) {
 	}
 }
 
+// dlResetItemLocked puts an existing panel entry back into the active
+// state, e.g. when a prefetch for a track becomes a now-playing download.
+func (a *App) dlResetItemLocked(key string) {
+	for _, d := range a.downloads {
+		if d.Key == key && !d.Done {
+			d.Cancelled = false
+			d.Failed = false
+			d.Percent = -1
+			d.HasPct = false
+			d.Retry = 0
+			d.Started = time.Now()
+			return
+		}
+	}
+}
+
+func (a *App) dlQueuedLocked(key string) bool {
+	for _, j := range a.dlJobs {
+		if j.Key == key {
+			return true
+		}
+	}
+	return false
+}
+
 // enqueueDownload queues a job for the single download worker. Jobs for
 // the track playing now jump ahead of prefetches (queued prefetches are
-// dropped when a now-playing job arrives), and a running prefetch is
-// cancelled so the current track gets the bandwidth first.
+// dropped and a running prefetch is cancelled, same key or not). A
+// prefetch for the requested track is upgraded in place, and a new cache
+// request supersedes an older cache download so a stale track can never
+// start playing after the user moved on.
 func (a *App) enqueueDownload(job *dlJob) {
 	a.dlMu.Lock()
-	for _, j := range a.dlJobs {
+	// Same track already queued: a now-playing request upgrades its prefetch.
+	for i, j := range a.dlJobs {
 		if j.Key == job.Key {
+			if j.Priority == 1 && job.Priority == 0 {
+				a.dlJobs[i] = job
+				a.dlResetItemLocked(job.Key)
+				a.dlCond.Signal()
+			}
 			a.dlMu.Unlock()
 			return
 		}
 	}
-	if job.Key == a.dlActive && a.dlActivePriority == 1 && job.Priority == 0 {
+	if job.Key == a.dlActive {
+		if a.dlActivePriority == 0 || job.Priority == 1 {
+			a.dlMu.Unlock()
+			return
+		}
+		// Running prefetch of the track we now want to play: cancel it and
+		// requeue as priority 0; ytdlp-go resumes from the .part file.
 		if a.dlCancel != nil {
+			a.dlCancel()
+		}
+	} else if job.Priority == 0 && a.dlCancel != nil {
+		if a.dlActivePriority == 1 ||
+			(a.dlActivePriority == 0 && a.dlActiveKind == "cache" && job.Kind == "cache") {
 			a.dlCancel()
 		}
 	}
@@ -83,6 +127,7 @@ func (a *App) enqueueDownload(job *dlJob) {
 			kept = append(kept, j)
 		}
 		a.dlJobs = kept
+		a.dlResetItemLocked(job.Key)
 	}
 	a.dlJobs = append(a.dlJobs, job)
 	a.dlCond.Signal()
@@ -137,6 +182,7 @@ func (a *App) dlWorker() {
 		ctx, cancel := context.WithCancel(context.Background())
 		a.dlActive = job.Key
 		a.dlActivePriority = job.Priority
+		a.dlActiveKind = job.Kind
 		a.dlCancel = cancel
 		a.dlMu.Unlock()
 
@@ -150,14 +196,19 @@ func (a *App) dlWorker() {
 		a.dlMu.Lock()
 		a.dlActive = ""
 		a.dlActivePriority = -1
+		a.dlActiveKind = ""
 		a.dlCancel = nil
 		a.dlMu.Unlock()
 		cancel()
 
-		if path == "" && cancelled {
-			// preempted by a higher-priority download: no result to the UI loop
+		if cancelled {
+			// Preempted or superseded: no result to the UI loop. Keep the
+			// panel item active if a replacement job for the same key is
+			// already queued; only a dropped job is marked skipped.
 			a.dlMu.Lock()
-			a.dlFinishLocked(job.Key, true)
+			if !a.dlQueuedLocked(job.Key) {
+				a.dlFinishLocked(job.Key, true)
+			}
 			a.dlMu.Unlock()
 			continue
 		}

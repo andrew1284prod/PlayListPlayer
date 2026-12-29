@@ -143,6 +143,7 @@ type App struct {
 	dlJobs           []*dlJob
 	dlActive         string
 	dlActivePriority int
+	dlActiveKind     string
 	dlCancel         context.CancelFunc
 	downloads        []*dlItem
 	shuffleOrder     []int
@@ -518,6 +519,12 @@ func (a *App) playEntry(entry Entry, context []Entry, idx int) bool {
 		a.setStatus(a.t("downloading")+" "+e.Title, 6)
 		a.log("downloading to tmp: " + e.Title)
 		a.dlStart(vid, e.Title, "track")
+		// Switching to a track that still has to download must silence the
+		// previous one right away; it must not keep playing (or hit its EOF
+		// and advance past the new track) while we wait for the download.
+		if a.engine != nil && a.engine.started {
+			a.engine.StopPlayback()
+		}
 		_ = os.MkdirAll(dest, 0o755)
 		a.enqueueDownload(&dlJob{
 			Kind: "cache", Key: vid, Entry: e, Dest: dest,
