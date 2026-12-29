@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PlaylistPlayer
+Comment=Terminal player for YouTube playlists
+Exec=plp
+Icon=playlistplayer
+Terminal=true
+Categories=AudioVideo;Audio;Player;

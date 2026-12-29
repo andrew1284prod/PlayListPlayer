@@ -1,0 +1,6 @@
+{
+  "build": 10,
+  "version": "10",
+  "versionpreview": "build 10: new logo, own playback engine (ffmpeg + system audio output, no mpv)",
+  "versiontype": "build-10"
+}
