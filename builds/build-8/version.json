@@ -1,0 +1,6 @@
+{
+  "build": 8,
+  "version": "8.0.0",
+  "versionpreview": "8.0: queued/prioritized downloads with retries+verify, fixed prefetch-under-shuffle, queue double-click+highlight, disc scale over cava bars",
+  "versiontype": "build-8"
+}
