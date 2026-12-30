@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PlaylistPlayer — terminal YouTube player</title>
+<meta name="description" content="A lightweight Linux terminal player for YouTube playlists and local audio: Go terminal UI, live visualizer, own YouTube downloader and playback engine on top of system ffmpeg.">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon.png">
 <style>
@@ -28,109 +29,122 @@
   pre{margin:0;overflow-x:auto;color:var(--ok)}
   .btn{display:inline-block;border:1px solid var(--acc);color:var(--acc);text-decoration:none;padding:8px 16px;margin:6px 8px 6px 0}
   .btn:hover{background:var(--acc);color:#14060d}
-  img.shot{width:100%;border:1px solid var(--line);display:block}
+  img.shot{width:100%;border:1px solid var(--line);display:block;margin:16px 0}
   .keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px 24px}
   .keys b{color:var(--acc);font-weight:400}
   .foot{color:var(--dim);font-size:13px;border-top:1px solid var(--line);margin-top:28px;padding-top:12px}
-  .table-wrap{overflow-x:auto}
-  table{width:100%;min-width:680px;border-collapse:collapse;font-size:13px}
-  th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
-  th{color:var(--acc);font-weight:400;background:#20101a}
-  td:first-child{color:var(--dim);white-space:nowrap}
-  .yes{color:var(--ok)}
-  .badge{display:inline-block;border:1px solid var(--line);color:var(--acc);padding:1px 8px;font-size:12px;margin-left:8px;vertical-align:3px}
-  @media(max-width:560px){.body{padding:16px 14px 4px}h1 .logo{width:36px;height:36px}}
+  .release-card{border:1px solid var(--line);background:#180812;padding:12px 14px;margin:10px 0}
+  .release-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px;font-size:13px}
+  .release-tag{color:var(--ok)}
+  .release-latest{border:1px solid var(--acc);color:var(--acc);padding:0 6px;font-size:11px}
+  .release-date{color:var(--dim)}
+  .release-link{margin-left:auto;font-size:12px}
+  .release-name{display:block;color:var(--acc);font-weight:400;margin-bottom:4px}
+  .release-body{margin:0;color:var(--txt);font-size:13px;white-space:pre-wrap;word-break:break-word}
+  .release-note{color:var(--dim);font-size:13px;margin:0}
   .mini{background:transparent;border:1px solid var(--line);color:var(--txt);font:inherit;font-size:13px;padding:4px 12px;cursor:pointer}
   .mini:hover{border-color:var(--acc);color:var(--acc)}
+  @media(max-width:560px){.body{padding:16px 14px 4px}h1 .logo{width:36px;height:36px}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="frame">
     <div class="titlebar">
-      <span data-en="build 10 · terminal player for YouTube playlists" data-ru="build 10 · терминальный плеер для плейлистов YouTube">build 10 · terminal player for YouTube playlists</span>
+      <span data-en="terminal player for YouTube playlists and local audio" data-ru="терминальный плеер для плейлистов YouTube и локального аудио">terminal player for YouTube playlists and local audio</span>
       <button type="button" id="langBtn" class="mini" style="padding:2px 10px">RU</button>
     </div>
     <div class="body">
-      <h1><img class="logo" src="icon.svg" alt="PlaylistPlayer logo"> PlaylistPlayer <span class="cursor">_</span><span class="badge">build 10</span></h1>
-      <p class="sub" data-en-html="A lightweight Linux terminal player for YouTube playlists. No browser, no Electron, no heavy GUI — a Go terminal UI with a live visualizer, its own YouTube downloader and a small playback engine on top of system <code>ffmpeg</code>. Build 10 brings the new vinyl-play logo." data-ru-html="Лёгкий терминальный плеер для плейлистов YouTube на Linux. Без браузера, Electron и тяжёлых GUI — терминальный интерфейс на Go с живым визуализатором, собственным загрузчиком YouTube и небольшим движком воспроизведения поверх системного <code>ffmpeg</code>. В build 10 — новый логотип-винил.">A lightweight Linux terminal player for YouTube playlists. No browser, no Electron, no heavy GUI — a Go terminal UI with a live visualizer, its own YouTube downloader and a small playback engine on top of system <code>ffmpeg</code>. Build 10 brings the new vinyl-play logo.</p>
+      <h1><img class="logo" src="icon.svg" alt="PlaylistPlayer logo"> PlaylistPlayer <span class="cursor">_</span></h1>
+      <p class="sub" data-en-html="A lightweight Linux terminal player for YouTube playlists and local audio. Runs fully in the terminal: Go + tcell, one binary, no browser, no Electron, no mpv. System <code>ffmpeg</code> decodes audio and a host PCM sink plays it; the bundled <code>ytdlp-go</code> downloader fetches YouTube tracks to temporary files first." data-ru-html="Лёгкий терминальный плеер для плейлистов YouTube и локального аудио на Linux. Работает целиком в терминале: Go + tcell, один бинарник, без браузера, Electron и mpv. Системный <code>ffmpeg</code> декодирует звук, системный PCM-приёмник выводит его, а встроенный загрузчик <code>ytdlp-go</code> сначала скачивает треки YouTube во временные файлы.">A lightweight Linux terminal player for YouTube playlists and local audio. Runs fully in the terminal: Go + tcell, one binary, no browser, no Electron, no mpv. System <code>ffmpeg</code> decodes audio and a host PCM sink plays it; the bundled <code>ytdlp-go</code> downloader fetches YouTube tracks to temporary files first.</p>
+
+      <img class="shot" src="screenshot.png" alt="PlaylistPlayer TUI: spinning disc artwork, visualizer, queue, downloads panel and transport controls">
 
       <div class="box" style="border-color:#9fe8b0">
-        <h2>── <span data-en="main features" data-ru="главные фишки">main features</span> ──</h2>
-        <div style="margin:0" data-en-html="<ul><li><b>Terminal UI, not a desktop app:</b> Go + tcell, one static binary, keyboard and mouse everywhere, themes, settings overlay, session restore, queue, console log and a side <b>DOWNLOADS</b> panel. Minimum terminal size 90×32.</li><li><b>Own playback engine, no mpv:</b> system <code>ffmpeg</code> decodes the local file to 44.1 kHz stereo PCM (optional <code>loudnorm</code>), and a host PCM sink plays it — <code>paplay</code>/<code>pacat</code> → <code>pw-cat</code> → <code>aplay</code>, first working one wins. Pause, seek, volume 0–130 and EOF are handled by the player; the sink stays alive between tracks.</li><li><b>YouTube without a browser or Python:</b> its own <code>ytdlp-go</code> extractor (v0.4.1, stdlib only, no <code>yt-dlp</code>) expands playlists, downloads every track to a temporary file first and then plays that local file. One prioritized worker: current track first, prefetch in real playback order (including shuffle), retries with backoff and <code>ffprobe</code> validation under staging names.</li><li><b>Visualizer:</b> cava 1.0 (exact core port, 4096/8192 FFT, stereo mirror, 44.1 kHz capture) under a spinning Braille disc or sphere, plus a cached waveform based on ffmpeg RMS.</li><li><b>New logo and launcher integration (build 10):</b> a dark plum vinyl with a pink play label and terminal cursor as the AppImage icon, site favicon and README avatar. The AppImage installer now also installs a desktop entry and hicolor SVG/PNG icons into user space.</li><li><b>Self-contained workflow:</b> AppImage ~6.6 MB bundles only <code>plp</code> + <code>ytdlp-go</code>, installs without sudo or a package manager, updates with <code>plp-update</code> and uninstalls from settings.</li></ul>" data-ru-html="<ul><li><b>Терминальный интерфейс, а не desktop-приложение:</b> Go + tcell, один статичный бинарник, клавиатура и мышь везде, темы, окно настроек, восстановление сессии, очередь, консольный лог и боковая панель <b>Загрузки</b>. Минимальный размер терминала 90×32.</li><li><b>Свой движок воспроизведения, без mpv:</b> системный <code>ffmpeg</code> декодирует локальный файл в PCM 44.1 kHz stereo (опционально <code>loudnorm</code>), а системный PCM-приёмник выводит звук — <code>paplay</code>/<code>pacat</code> → <code>pw-cat</code> → <code>aplay</code>, побеждает первый рабочий. Пауза, seek, громкость 0–130 и EOF обрабатываются плеером; приёмник живёт между треками.</li><li><b>YouTube без браузера и Python:</b> собственный экстрактор <code>ytdlp-go</code> (v0.4.1, только stdlib, без <code>yt-dlp</code>) разворачивает плейлисты, каждый трек сначала качается во временный файл и потом играет локальным файлом. Один приоритетный воркер: сначала текущий трек, предзагрузка в реальном порядке воспроизведения (включая шафл), ретраи с бэкоффом и проверка <code>ffprobe</code> под staging-именем.</li><li><b>Визуализатор:</b> cava 1.0 (точный порт ядра, FFT 4096/8192, stereo mirror, захват 44.1 kHz) под крутящимся Braille-диском или сферой, плюс кэшируемый waveform на основе ffmpeg RMS.</li><li><b>Новый логотип и интеграция в систему (build 10):</b> тёмно-сливовый винил с розовой play-меткой и терминальным курсором — иконка AppImage, favicon сайта и аватар в README. Установщик AppImage теперь ставит в юзерспейс desktop-запись и иконки hicolor SVG/PNG.</li><li><b>Самодостаточный workflow:</b> AppImage ~6.6 MB внутри только <code>plp</code> + <code>ytdlp-go</code>, ставится без sudo и пакетного менеджера, обновляется через <code>plp-update</code> и удаляется из настроек.</li></ul>">
+        <h2>── <span data-en="main features" data-ru="главные возможности">main features</span> ──</h2>
+        <div data-en-html="<ul><li><b>Link dialog:</b> press <code>l</code> or <code>[l] Link</code>, paste a YouTube playlist, video or video inside a playlist, or a local folder, M3U or audio file. The dialog detects the type, offers “This video only” / “Whole playlist” for a video inside a playlist, and launches with a button, mouse or <code>Enter</code>.</li><li><b>Saved link and auto-start:</b> every edit in the link dialog is saved automatically; the last link and choice start the next launch.</li><li><b>Terminal UI:</b> keyboard and mouse everywhere, spinning Braille disc or sphere, cava visualizer, waveform progress bar, queue, downloads panel, console log and session restore. Below 90×32 a compact mini layout shows the disc and a smaller queue without cava. Recommended terminal size is 90×32 or larger; the smallest supported size is 36×10.</li><li><b>Own playback engine:</b> system <code>ffmpeg</code> decodes the file to 44.1 kHz stereo PCM (optional <code>loudnorm</code>), and <code>paplay</code>/<code>pacat</code>, <code>pw-cat</code> or <code>aplay</code> plays it — first working sink wins. Pause, seek, volume 0–130, replay and track transitions are handled by the player.</li><li><b>Download pipeline:</b> playlists expand asynchronously; tracks download to temporary files, are checked with <code>ffprobe</code>, then play as local files. Parallel workers, priority for the current track, prefetch in playback order, configurable retries and timeouts, and cache cleanup.</li><li><b>Localization:</b> built-in English and Russian plus custom <code>.lang</code> files in <code>~/.config/playlistplayer/languages/</code> (created automatically with templates and a short README; new languages appear in the language list).</li><li><b>AppImage installer:</b> bundles <code>plp</code> and <code>ytdlp-go</code>, installs into user space with a desktop entry and icons, checks host dependencies, updates with <code>plp-update</code> and uninstalls from settings.</li></ul>" data-ru-html="<ul><li><b>Окно ссылки:</b> нажми <code>l</code> или <code>[l] Ссылка</code>, вставь плейлист, видео или видео внутри плейлиста YouTube, либо локальную папку, M3U или аудиофайл. Окно определяет тип, для видео внутри плейлиста предлагает «Только это видео» / «Весь плейлист» и запускает кнопкой, мышью или <code>Enter</code>.</li><li><b>Сохранённая ссылка и автозапуск:</b> каждое изменение в окне ссылки сохраняется автоматически; последняя ссылка и выбор запускаются при следующем старте.</li><li><b>Терминальный интерфейс:</b> клавиатура и мышь везде, крутящийся Braille-диск или сфера, визуализатор cava, waveform-прогресс, очередь, панель загрузок, консольный лог и восстановление сессии. При размере меньше 90×32 компактный мини-режим показывает пластинку и уменьшенную очередь без cava. Рекомендуемый размер терминала — 90×32 или больше; минимально поддерживаемый — 36×10.</li><li><b>Свой движок воспроизведения:</b> системный <code>ffmpeg</code> декодирует файл в PCM 44.1 кГц stereo (опционально <code>loudnorm</code>), а <code>paplay</code>/<code>pacat</code>, <code>pw-cat</code> или <code>aplay</code> выводит звук — побеждает первый рабочий приёмник. Пауза, перемотка, громкость 0–130, повтор и переходы между треками обрабатываются плеером.</li><li><b>Загрузки:</b> плейлисты разворачиваются асинхронно; треки качаются во временные файлы, проверяются через <code>ffprobe</code> и затем играют как локальные файлы. Параллельные воркеры, приоритет текущего трека, предзагрузка в порядке воспроизведения, настраиваемые повторы и таймауты, очистка кэша.</li><li><b>Локализация:</b> встроенные английский и русский языки плюс свои файлы <code>.lang</code> в <code>~/.config/playlistplayer/languages/</code> (папка создаётся автоматически с шаблонами и коротким README; новые языки появляются в списке выбора языка).</li><li><b>AppImage-установщик:</b> внутри <code>plp</code> и <code>ytdlp-go</code>, установка в юзерспейс с desktop-записью и иконками, проверка зависимостей хоста, обновление через <code>plp-update</code> и удаление из настроек.</li></ul>">
           <ul>
-            <li><b>Terminal UI, not a desktop app:</b> Go + tcell, one static binary, keyboard and mouse everywhere, themes, settings overlay, session restore, queue, console log and a side <b>DOWNLOADS</b> panel. Minimum terminal size 90×32.</li>
-            <li><b>Own playback engine, no mpv:</b> system <code>ffmpeg</code> decodes the local file to 44.1 kHz stereo PCM (optional <code>loudnorm</code>), and a host PCM sink plays it — <code>paplay</code>/<code>pacat</code> → <code>pw-cat</code> → <code>aplay</code>, first working one wins. Pause, seek, volume 0–130 and EOF are handled by the player; the sink stays alive between tracks.</li>
-            <li><b>YouTube without a browser or Python:</b> its own <code>ytdlp-go</code> extractor (v0.4.1, stdlib only, no <code>yt-dlp</code>) expands playlists, downloads every track to a temporary file first and then plays that local file. One prioritized worker: current track first, prefetch in real playback order (including shuffle), retries with backoff and <code>ffprobe</code> validation under staging names.</li>
-            <li><b>Visualizer:</b> cava 1.0 (exact core port, 4096/8192 FFT, stereo mirror, 44.1 kHz capture) under a spinning Braille disc or sphere, plus a cached waveform based on ffmpeg RMS.</li>
-            <li><b>New logo and launcher integration (build 10):</b> a dark plum vinyl with a pink play label and terminal cursor as the AppImage icon, site favicon and README avatar. The AppImage installer now also installs a desktop entry and hicolor SVG/PNG icons into user space.</li>
-            <li><b>Self-contained workflow:</b> AppImage ~6.6 MB bundles only <code>plp</code> + <code>ytdlp-go</code>, installs without sudo or a package manager, updates with <code>plp-update</code> and uninstalls from settings.</li>
+            <li><b>Link dialog:</b> press <code>l</code> or <code>[l] Link</code>, paste a YouTube playlist, video or video inside a playlist, or a local folder, M3U or audio file. The dialog detects the type, offers “This video only” / “Whole playlist” for a video inside a playlist, and launches with a button, mouse or <code>Enter</code>.</li>
+            <li><b>Saved link and auto-start:</b> every edit in the link dialog is saved automatically; the last link and choice start the next launch.</li>
+            <li><b>Terminal UI:</b> keyboard and mouse everywhere, spinning Braille disc or sphere, cava visualizer, waveform progress bar, queue, downloads panel, console log and session restore. Below 90×32 a compact mini layout shows the disc and a smaller queue without cava. Recommended terminal size is 90×32 or larger; the smallest supported size is 36×10.</li>
+            <li><b>Own playback engine:</b> system <code>ffmpeg</code> decodes the file to 44.1 kHz stereo PCM (optional <code>loudnorm</code>), and <code>paplay</code>/<code>pacat</code>, <code>pw-cat</code> or <code>aplay</code> plays it — first working sink wins. Pause, seek, volume 0–130, replay and track transitions are handled by the player.</li>
+            <li><b>Download pipeline:</b> playlists expand asynchronously; tracks download to temporary files, are checked with <code>ffprobe</code>, then play as local files. Parallel workers, priority for the current track, prefetch in playback order, configurable retries and timeouts, and cache cleanup.</li>
+            <li><b>Localization:</b> built-in English and Russian plus custom <code>.lang</code> files in <code>~/.config/playlistplayer/languages/</code> (created automatically with templates and a short README; new languages appear in the language list).</li>
+            <li><b>AppImage installer:</b> bundles <code>plp</code> and <code>ytdlp-go</code>, installs into user space with a desktop entry and icons, checks host dependencies, updates with <code>plp-update</code> and uninstalls from settings.</li>
           </ul>
         </div>
       </div>
 
-      <img class="shot" src="screenshot.png" alt="PlaylistPlayer TUI: spinning disc artwork, visualizer, queue, downloads panel, transport controls">
-
       <div class="box">
-        <h2>── <span data-en="how it compares" data-ru="сравнение с другими">how it compares</span> ──</h2>
-        <div class="table-wrap" data-en-html="<table><tr><th></th><th>PlaylistPlayer</th><th>Browser (YouTube)</th><th>mpv + yt-dlp / VLC</th><th>Electron music apps</th></tr><tr><td>Interface</td><td>terminal TUI, mouse + keys</td><td>browser tab</td><td>mpv CLI / VLC GUI</td><td>desktop window</td></tr><tr><td>YouTube playlists without a browser</td><td class='yes'>built in via ytdlp-go</td><td>playlist in browser</td><td>mpv needs yt-dlp; VLC limited</td><td>service account / app only</td></tr><tr><td>Download before playback</td><td class='yes'>every track to tmp, progress panel, ffprobe check</td><td>streams in browser</td><td>mpv streams or separate yt-dlp</td><td>streams or app cache</td></tr><tr><td>Playback backend</td><td>own Go PCM engine + host ffmpeg + PCM sink</td><td>browser media engine</td><td>mpv/libmpv or VLC engine</td><td>Electron + service SDK</td></tr><tr><td>Local files</td><td class='yes'>yes, same queue</td><td>yes</td><td>yes</td><td>app-dependent</td></tr><tr><td>Visualizer</td><td class='yes'>cava 1.0 + Braille disc/sphere + waveform</td><td>no</td><td>via scripts/plugins</td><td>varies</td></tr><tr><td>Over SSH / headless</td><td class='yes'>TUI works; audio plays on host</td><td>no</td><td>mpv CLI only</td><td>no</td></tr><tr><td>Footprint</td><td>single TUI binary, no Electron or bundled libs; ffmpeg child while playing</td><td>heavy browser</td><td>moderate native app</td><td>heavy Electron runtime</td></tr><tr><td>Updates</td><td class='yes'>built-in plp-update</td><td>browser updates</td><td>package manager</td><td>app store / electron-updater</td></tr></table>" data-ru-html="<table><tr><th></th><th>PlaylistPlayer</th><th>Браузер (YouTube)</th><th>mpv + yt-dlp / VLC</th><th>Electron-приложения</th></tr><tr><td>Интерфейс</td><td>терминальный TUI, мышь + клавиши</td><td>вкладка браузера</td><td>mpv CLI / VLC GUI</td><td>окно приложения</td></tr><tr><td>Плейлисты YouTube без браузера</td><td class='yes'>встроено через ytdlp-go</td><td>плейлист в браузере</td><td>mpv нужен yt-dlp; VLC ограниченно</td><td>только аккаунт/приложение сервиса</td></tr><tr><td>Скачивание перед воспроизведением</td><td class='yes'>каждый трек в tmp, панель прогресса, проверка ffprobe</td><td>стриминг в браузере</td><td>mpv стримит или отдельный yt-dlp</td><td>стриминг или кэш приложения</td></tr><tr><td>Движок воспроизведения</td><td>свой PCM-движок на Go + системный ffmpeg + PCM-приёмник</td><td>медиадвижок браузера</td><td>движок mpv/libmpv или VLC</td><td>Electron + SDK сервиса</td></tr><tr><td>Локальные файлы</td><td class='yes'>да, в той же очереди</td><td>да</td><td>да</td><td>зависит от приложения</td></tr><tr><td>Визуализатор</td><td class='yes'>cava 1.0 + Braille-диск/сфера + waveform</td><td>нет</td><td>через скрипты/плагины</td><td>по-разному</td></tr><tr><td>По SSH / без дисплея</td><td class='yes'>TUI работает; звук на хосте</td><td>нет</td><td>только mpv CLI</td><td>нет</td></tr><tr><td>Вес</td><td>один TUI-бинарник, без Electron и бандленных библиотек; ffmpeg-процесс при игре</td><td>тяжёлый браузер</td><td>среднее нативное приложение</td><td>тяжёлый Electron-runtime</td></tr><tr><td>Обновления</td><td class='yes'>встроенный plp-update</td><td>обновления браузера</td><td>пакетный менеджер</td><td>магазин приложений / electron-updater</td></tr></table>">
-          <table>
-            <tr><th></th><th>PlaylistPlayer</th><th>Browser (YouTube)</th><th>mpv + yt-dlp / VLC</th><th>Electron music apps</th></tr>
-            <tr><td>Interface</td><td>terminal TUI, mouse + keys</td><td>browser tab</td><td>mpv CLI / VLC GUI</td><td>desktop window</td></tr>
-            <tr><td>YouTube playlists without a browser</td><td class="yes">built in via ytdlp-go</td><td>playlist in browser</td><td>mpv needs yt-dlp; VLC limited</td><td>service account / app only</td></tr>
-            <tr><td>Download before playback</td><td class="yes">every track to tmp, progress panel, ffprobe check</td><td>streams in browser</td><td>mpv streams or separate yt-dlp</td><td>streams or app cache</td></tr>
-            <tr><td>Playback backend</td><td>own Go PCM engine + host ffmpeg + PCM sink</td><td>browser media engine</td><td>mpv/libmpv or VLC engine</td><td>Electron + service SDK</td></tr>
-            <tr><td>Local files</td><td class="yes">yes, same queue</td><td>yes</td><td>yes</td><td>app-dependent</td></tr>
-            <tr><td>Visualizer</td><td class="yes">cava 1.0 + Braille disc/sphere + waveform</td><td>no</td><td>via scripts/plugins</td><td>varies</td></tr>
-            <tr><td>Over SSH / headless</td><td class="yes">TUI works; audio plays on host</td><td>no</td><td>mpv CLI only</td><td>no</td></tr>
-            <tr><td>Footprint</td><td>single TUI binary, no Electron or bundled libs; ffmpeg child while playing</td><td>heavy browser</td><td>moderate native app</td><td>heavy Electron runtime</td></tr>
-            <tr><td>Updates</td><td class="yes">built-in plp-update</td><td>browser updates</td><td>package manager</td><td>app store / electron-updater</td></tr>
-          </table>
+        <h2>── <span data-en="customization" data-ru="кастомизация">customization</span> ──</h2>
+        <div data-en-html="<ul><li><b>General:</b> language, volume, notifications.</li><li><b>Playback:</b> shuffle, loop playlist, restore session, loudness normalization, download format, reuse temporary downloads.</li><li><b>Customization:</b> color theme, accent override, left artwork, visualizer style, disc style, disc size, record spin speed, mouse wheel seek step, panel height (normal and mini mode), background gradient, border style, waveform smoothing.</li><li><b>Optimization:</b> prefetch next track, parallel downloads, cache limit and clear cache, interface FPS (VSync at monitor refresh by default; fixed presets 30–144 or custom 10–240), power saving, audio buffer, network timeout, download retries.</li><li><b>Other:</b> About, open config folder, open root folder, reset defaults, uninstall with confirmation.</li><li><b>Auto-save:</b> every change is written immediately and atomically; the header shows “Saved” (and stacks changes), write errors are shown in the UI. <code>←</code>/<code>→</code> switch categories, selection dialogs include inline custom values, <code>Esc</code> closes dialogs and settings.</li></ul>" data-ru-html="<ul><li><b>Основное:</b> язык, громкость, уведомления.</li><li><b>Работа плеера:</b> случайный порядок, повтор плейлиста, восстановление сессии, нормализация громкости, формат скачивания, повторное использование временных загрузок.</li><li><b>Кастомизация:</b> тема оформления, акцент, артворк слева, стиль визуализатора, стиль диска, размер диска, скорость вращения, шаг перемотки колесом, высота панели (обычный и мини-режим), градиент фона, стиль рамок, сглаживание waveform.</li><li><b>Оптимизация:</b> предзагрузка следующего трека, параллельные загрузки, лимит и очистка кэша, FPS интерфейса (по умолчанию VSync по герцовке монитора; пресеты 30–144 или своё 10–240), энергосбережение, аудиобуфер, таймаут сети, повторы загрузки.</li><li><b>Другое:</b> информация о программе, открыть папку с конфигами, открыть корневую папку, сброс настроек, удаление с подтверждением.</li><li><b>Автосохранение:</b> каждое изменение сразу и атомарно пишется в конфиг; в заголовке «Сохранено» (с накоплением изменений), ошибки записи показываются в интерфейсе. <code>←</code>/<code>→</code> переключают категории, окна выбора принимают своё значение прямо в строке, <code>Esc</code> закрывает окна и настройки.</li></ul>">
+          <ul>
+            <li><b>General:</b> language, volume, notifications.</li>
+            <li><b>Playback:</b> shuffle, loop playlist, restore session, loudness normalization, download format, reuse temporary downloads.</li>
+            <li><b>Customization:</b> color theme, accent override, left artwork, visualizer style, disc style, disc size, record spin speed, mouse wheel seek step, panel height (normal and mini mode), background gradient, border style, waveform smoothing.</li>
+            <li><b>Optimization:</b> prefetch next track, parallel downloads, cache limit and clear cache, interface FPS (VSync at monitor refresh by default; fixed presets 30–144 or custom 10–240), power saving, audio buffer, network timeout, download retries.</li>
+            <li><b>Other:</b> About, open config folder, open root folder, reset defaults, uninstall with confirmation.</li>
+            <li><b>Auto-save:</b> every change is written immediately and atomically; the header shows “Saved” (and stacks changes), write errors are shown in the UI. <code>←</code>/<code>→</code> switch categories, selection dialogs include inline custom values, <code>Esc</code> closes dialogs and settings.</li>
+          </ul>
         </div>
       </div>
 
       <div class="box">
         <h2>── <span data-en="install (one AppImage, that's it)" data-ru="установка (один AppImage — и всё)">install (one AppImage, that's it)</span> ──</h2>
-        <pre>$ curl -LO https://github.com/andrew1284prod/PlayListPlayer/releases/latest/download/PlaylistPlayer-Build10-x86_64.AppImage
-$ chmod +x PlaylistPlayer-Build10-x86_64.AppImage
-$ ./PlaylistPlayer-Build10-x86_64.AppImage</pre>
-        <p style="margin:10px 0 0;color:var(--dim)" data-en-html="The AppImage <b>is</b> the installer: it bundles the player and ytdlp-go, installs into user space (no sudo, no package manager), writes commands to <code>~/.local/bin</code>, installs the desktop entry and logo/icon, checks host dependencies and launches. Host deps: <code>ffmpeg</code>/<code>ffprobe</code> and one PCM output tool — <code>paplay</code>/<code>pacat</code>, <code>pw-cat</code> or <code>aplay</code>; optional <code>parec</code> (visualizer) and <code>notify-send</code>. <code>--install-only</code> installs without launching." data-ru-html="AppImage — он же установщик: внутри плеер и ytdlp-go, ставит всё в юзерспейс (без sudo и пакетного менеджера), создаёт команды в <code>~/.local/bin</code>, ставит desktop-запись и логотип-иконку, проверяет зависимости хоста и запускает. Зависимости хоста: <code>ffmpeg</code>/<code>ffprobe</code> и один PCM-приёмник — <code>paplay</code>/<code>pacat</code>, <code>pw-cat</code> или <code>aplay</code>; опционально <code>parec</code> (визуализатор) и <code>notify-send</code>. <code>--install-only</code> — только установка, без запуска.">The AppImage <b>is</b> the installer: it bundles the player and <code>ytdlp-go</code>, installs into user space (no sudo, no package manager), writes commands to <code>~/.local/bin</code>, installs the desktop entry and logo/icon, checks host dependencies and launches. Host deps: <code>ffmpeg</code>/<code>ffprobe</code> and one PCM output tool — <code>paplay</code>/<code>pacat</code>, <code>pw-cat</code> or <code>aplay</code>; optional <code>parec</code> (visualizer) and <code>notify-send</code>. <code>--install-only</code> installs without launching.</p>
+        <pre>$ curl -LO https://github.com/andrew1284prod/PlayListPlayer/releases/latest/download/PlaylistPlayer-x86_64.AppImage
+$ chmod +x PlaylistPlayer-x86_64.AppImage
+$ ./PlaylistPlayer-x86_64.AppImage</pre>
+        <p style="margin:10px 0 0;color:var(--dim)" data-en-html="The AppImage <b>is</b> the installer: it bundles the player and <code>ytdlp-go</code>, installs into user space (no sudo, no package manager), writes commands to <code>~/.local/bin</code>, installs the desktop entry and icons, checks host dependencies and launches. Host deps: <code>ffmpeg</code>/<code>ffprobe</code> and one PCM output tool — <code>paplay</code>/<code>pacat</code>, <code>pw-cat</code> or <code>aplay</code>; optional <code>parec</code> (visualizer) and <code>notify-send</code>. <code>--install-only</code> installs without launching." data-ru-html="AppImage — он же установщик: внутри плеер и <code>ytdlp-go</code>, ставит всё в юзерспейс (без sudo и пакетного менеджера), создаёт команды в <code>~/.local/bin</code>, ставит desktop-запись и иконки, проверяет зависимости хоста и запускает. Зависимости хоста: <code>ffmpeg</code>/<code>ffprobe</code> и один инструмент вывода звука — <code>paplay</code>/<code>pacat</code>, <code>pw-cat</code> или <code>aplay</code>; опционально <code>parec</code> (визуализатор) и <code>notify-send</code>. <code>--install-only</code> — только установка, без запуска.">The AppImage <b>is</b> the installer: it bundles the player and <code>ytdlp-go</code>, installs into user space (no sudo, no package manager), writes commands to <code>~/.local/bin</code>, installs the desktop entry and icons, checks host dependencies and launches. Host deps: <code>ffmpeg</code>/<code>ffprobe</code> and one PCM output tool — <code>paplay</code>/<code>pacat</code>, <code>pw-cat</code> or <code>aplay</code>; optional <code>parec</code> (visualizer) and <code>notify-send</code>. <code>--install-only</code> installs without launching.</p>
         <p style="margin:14px 0 0">
-          <a class="btn" id="dlBtn" href="https://github.com/andrew1284prod/PlayListPlayer/releases/latest/download/PlaylistPlayer-Build10-x86_64.AppImage" data-en="▼ download build 10 AppImage" data-ru="▼ скачать build 10 AppImage">▼ download build 10 AppImage</a>
+          <a class="btn" id="dlBtn" href="https://github.com/andrew1284prod/PlayListPlayer/releases/latest/download/PlaylistPlayer-x86_64.AppImage" data-en="▼ download AppImage" data-ru="▼ скачать AppImage">▼ download AppImage</a>
           <a class="btn" href="https://github.com/andrew1284prod/PlayListPlayer">github ↗</a>
         </p>
       </div>
 
       <div class="box">
-        <h2>── <span data-en="system and notes" data-ru="система и заметки">system and notes</span> ──</h2>
-        <div data-en-html="<ul><li><b>After install:</b> <code>plp</code> (player), <code>plp-config</code> (settings), <code>plp-update</code> (updates from the latest release), legacy <code>playlist*</code> names still work.</li><li><b>Memory while playing:</b> ~83 MB PSS with <code>loudnorm</code> inside ffmpeg (~50 MB PSS without it); <code>plp</code> itself is ~17 MB. Installed tree ~15 MB.</li><li><b>Limits:</b> host <code>ffmpeg</code>/<code>ffprobe</code> are required, there is no bundled fallback; pause latency is about the sink buffer (~100 ms); real audio output depends on the selected sink.</li></ul>" data-ru-html="<ul><li><b>После установки:</b> <code>plp</code> (плеер), <code>plp-config</code> (настройки), <code>plp-update</code> (обновление из последнего релиза), старые имена <code>playlist*</code> продолжают работать.</li><li><b>ОЗУ при воспроизведении:</b> ~83 MB PSS с <code>loudnorm</code> внутри ffmpeg (~50 MB PSS без него); сам <code>plp</code> ~17 MB. Установленное дерево ~15 MB.</li><li><b>Ограничения:</b> системные <code>ffmpeg</code>/<code>ffprobe</code> обязательны, встроенной замены нет; задержка паузы примерно равна буферу приёмника (~100 мс); реальный вывод звука зависит от выбранного приёмника.</li></ul>">
+        <h2>── <span data-en="recent releases" data-ru="последние релизы">recent releases</span> ──</h2>
+        <p class="release-note" data-en="Fetched live from GitHub Releases on every page load — three latest releases with changelogs." data-ru="Подтягивается вживую из GitHub Releases при каждой загрузке страницы — три последних релиза с изменениями.">Fetched live from GitHub Releases on every page load — three latest releases with changelogs.</p>
+        <div id="releases-list"><p class="release-note" data-en="Loading releases from GitHub…" data-ru="Загружаем релизы с GitHub…">Loading releases from GitHub…</p></div>
+        <p style="margin:10px 0 0"><a href="https://github.com/andrew1284prod/PlayListPlayer/releases" target="_blank" rel="noreferrer" data-en="all releases on GitHub ↗" data-ru="все релизы на GitHub ↗">all releases on GitHub ↗</a></p>
+      </div>
+
+      <div class="box">
+        <h2>── <span data-en="system and measured resource use" data-ru="система и измеренное потребление">system and measured resource use</span> ──</h2>
+        <div data-en-html="<ul><li><b>Requirements:</b> Linux x86_64, terminal at least 36×10 (90×32 or larger recommended); mouse optional.</li><li><b>Dependencies:</b> <code>ffmpeg</code>, <code>ffprobe</code> and one of <code>paplay</code>/<code>pacat</code>, <code>pw-cat</code>, <code>aplay</code>; optional <code>parec</code>, <code>notify-send</code>.</li><li><b>Measured (Void Linux x86_64, PSS, 120×40 terminal):</b> idle player ~17 MB; local playback without loudness normalization ~30 MB; local playback with loudness normalization (default) ~51 MB. AppImage 6.6 MB, updater binary 7.8 MB, installed tree 15 MB.</li><li><b>After install:</b> <code>plp</code> (player), <code>plp-config</code> (settings), <code>plp-update</code> (updates from the latest release); legacy <code>playlist*</code> names keep working.</li><li><b>Limits:</b> host <code>ffmpeg</code>/<code>ffprobe</code> are required; pause latency is about the sink buffer (~100 ms); no account login.</li></ul>" data-ru-html="<ul><li><b>Требования:</b> Linux x86_64, терминал минимум 36×10 (рекомендуется 90×32 или больше); мышь опциональна.</li><li><b>Зависимости:</b> <code>ffmpeg</code>, <code>ffprobe</code> и один из <code>paplay</code>/<code>pacat</code>, <code>pw-cat</code>, <code>aplay</code>; опционально <code>parec</code>, <code>notify-send</code>.</li><li><b>Измерено (Void Linux x86_64, PSS, терминал 120×40):</b> плеер без воспроизведения ~17 МБ; локальное воспроизведение без нормализации громкости ~30 МБ; локальное воспроизведение с нормализацией (по умолчанию) ~51 МБ. AppImage 6,6 МБ, бинарник обновления 7,8 МБ, установленное дерево 15 МБ.</li><li><b>После установки:</b> <code>plp</code> (плеер), <code>plp-config</code> (настройки), <code>plp-update</code> (обновление из последнего релиза); старые имена <code>playlist*</code> продолжают работать.</li><li><b>Ограничения:</b> системные <code>ffmpeg</code>/<code>ffprobe</code> обязательны; задержка паузы примерно равна буферу приёмника (~100 мс); входа в аккаунт нет.</li></ul>">
           <ul>
-            <li><b>After install:</b> <code>plp</code> (player), <code>plp-config</code> (settings), <code>plp-update</code> (updates from the latest release), legacy <code>playlist*</code> names still work.</li>
-            <li><b>Memory while playing:</b> ~83 MB PSS with <code>loudnorm</code> inside ffmpeg (~50 MB PSS without it); <code>plp</code> itself is ~17 MB. Installed tree ~15 MB.</li>
-            <li><b>Limits:</b> host <code>ffmpeg</code>/<code>ffprobe</code> are required, there is no bundled fallback; pause latency is about the sink buffer (~100 ms); real audio output depends on the selected sink.</li>
+            <li><b>Requirements:</b> Linux x86_64, terminal at least 36×10 (90×32 or larger recommended); mouse optional.</li>
+            <li><b>Dependencies:</b> <code>ffmpeg</code>, <code>ffprobe</code> and one of <code>paplay</code>/<code>pacat</code>, <code>pw-cat</code>, <code>aplay</code>; optional <code>parec</code>, <code>notify-send</code>.</li>
+            <li><b>Measured (Void Linux x86_64, PSS, 120×40 terminal):</b> idle player ~17 MB; local playback without loudness normalization ~30 MB; local playback with loudness normalization (default) ~51 MB. AppImage 6.6 MB, updater binary 7.8 MB, installed tree 15 MB.</li>
+            <li><b>After install:</b> <code>plp</code> (player), <code>plp-config</code> (settings), <code>plp-update</code> (updates from the latest release); legacy <code>playlist*</code> names keep working.</li>
+            <li><b>Limits:</b> host <code>ffmpeg</code>/<code>ffprobe</code> are required; pause latency is about the sink buffer (~100 ms); no account login.</li>
           </ul>
         </div>
       </div>
 
       <div class="box">
         <h2>── <span data-en="keys" data-ru="клавиши">keys</span> ──</h2>
-        <div class="keys" data-en-html="<span><b>p</b> pause</span><span><b>n / b</b> next / prev</span><span><b>←/→</b> seek ±5s</span><span><b>↑/↓</b> queue</span><span><b>s</b> settings</span><span><b>t</b> log</span><span><b>Enter</b> play</span><span><b>?</b> help</span><span><b>q</b> quit</span><span><b>mouse</b> everywhere</span>" data-ru-html="<span><b>p</b> пауза</span><span><b>n / b</b> след. / пред.</span><span><b>←/→</b> перемотка ±5с</span><span><b>↑/↓</b> очередь</span><span><b>s</b> настройки</span><span><b>t</b> лог</span><span><b>Enter</b> играть</span><span><b>?</b> помощь</span><span><b>q</b> выход</span><span><b>мышь</b> везде</span>">
+        <div class="keys" data-en-html="<span><b>p</b> pause</span><span><b>n / b</b> next / prev</span><span><b>←/→</b> seek ±5s</span><span><b>↑/↓</b> queue</span><span><b>l</b> link</span><span><b>s</b> settings</span><span><b>t</b> log</span><span><b>Enter</b> play</span><span><b>?</b> help</span><span><b>q</b> quit</span><span><b>Esc</b> close dialog</span>" data-ru-html="<span><b>p</b> пауза</span><span><b>n / b</b> след. / пред.</span><span><b>←/→</b> перемотка ±5с</span><span><b>↑/↓</b> очередь</span><span><b>l</b> ссылка</span><span><b>s</b> настройки</span><span><b>t</b> лог</span><span><b>Enter</b> играть</span><span><b>?</b> помощь</span><span><b>q</b> выход</span><span><b>Esc</b> закрыть окно</span>">
           <span><b>p</b> pause</span><span><b>n / b</b> next / prev</span>
           <span><b>←/→</b> seek ±5s</span><span><b>↑/↓</b> queue</span>
-          <span><b>s</b> settings</span><span><b>t</b> log</span>
-          <span><b>Enter</b> play</span><span><b>?</b> help</span>
-          <span><b>q</b> quit</span><span><b>mouse</b> everywhere</span>
+          <span><b>l</b> link</span><span><b>s</b> settings</span>
+          <span><b>t</b> log</span><span><b>Enter</b> play</span>
+          <span><b>?</b> help</span><span><b>q</b> quit</span>
+          <span><b>Esc</b> close dialog</span>
         </div>
       </div>
 
-      <p class="foot" data-en-html="build 10 · SHA-256 0794078419efa74c… · AI-Assisted: ideas &amp; testing by Andrew1284prod, code by AI." data-ru-html="build 10 · SHA-256 0794078419efa74c… · AI-ассистировано: идеи и тесты — Andrew1284prod, код — ИИ.">build 10 · SHA-256 0794078419efa74c… · AI-Assisted: ideas &amp; testing by Andrew1284prod, code by AI.</p>
+      <p class="foot" data-en="AI-Assisted: ideas &amp; testing by Andrew1284prod, code by AI." data-ru="AI-ассистировано: идеи и тесты — Andrew1284prod, код — ИИ.">AI-Assisted: ideas &amp; testing by Andrew1284prod, code by AI.</p>
     </div>
   </div>
 </div>
 <script>
 (function(){
 "use strict";
+var REPO="andrew1284prod/PlayListPlayer";
+var API="https://api.github.com/repos/"+REPO;
 var LANG="en";
+var releasesCache=null;
+
 function detectLang(){
   try{
     var saved=localStorage.getItem("plp-lang");
@@ -142,18 +156,58 @@ function detectLang(){
   }
   return "en";
 }
+
+function el(tag, cls, text){
+  var node=document.createElement(tag);
+  if(cls) node.className=cls;
+  if(text!==undefined) node.textContent=text;
+  return node;
+}
+
+function renderReleases(){
+  var list=document.getElementById("releases-list");
+  if(!list) return;
+  list.textContent="";
+  if(!releasesCache||!releasesCache.length){
+    list.appendChild(el("p","release-note",LANG==="ru"?"Релизы пока не загрузились. Открой страницу релизов GitHub.":"Releases are not loaded yet. Open the GitHub releases page."));
+    return;
+  }
+  releasesCache.slice(0,3).forEach(function(rel,index){
+    var card=el("article","release-card");
+    var head=el("div","release-head");
+    head.appendChild(el("span","release-tag",rel.tag_name||""));
+    if(index===0) head.appendChild(el("span","release-latest",LANG==="ru"?"последний релиз":"latest release"));
+    head.appendChild(el("span","release-date",(rel.published_at||"").slice(0,10)));
+    var link=el("a","release-link",LANG==="ru"?"Страница релиза +":"Release page +");
+    link.href=rel.html_url||"https://github.com/"+REPO+"/releases";
+    link.target="_blank";
+    link.rel="noreferrer";
+    head.appendChild(link);
+    card.appendChild(head);
+    card.appendChild(el("strong","release-name",rel.name||rel.tag_name||""));
+    var body=(rel.body||"").trim();
+    if(body){
+      body=body.replace(/\r\n/g,"\n").replace(/\*\*/g,"").replace(/`/g,"").replace(/^#{1,6}\s+/gm,"").replace(/^>\s?/gm,"");
+      card.appendChild(el("p","release-body",body));
+    }
+    list.appendChild(card);
+  });
+}
+
 function applyLang(){
   document.documentElement.lang=LANG;
   document.getElementById("langBtn").textContent=LANG==="ru"?"EN":"RU";
-  document.querySelectorAll("[data-en]").forEach(function(el){
-    var v=el.getAttribute("data-"+LANG);
-    if(v!==null) el.textContent=v;
+  document.querySelectorAll("[data-en]").forEach(function(node){
+    var v=node.getAttribute("data-"+LANG);
+    if(v!==null) node.textContent=v;
   });
-  document.querySelectorAll("[data-en-html]").forEach(function(el){
-    var v=el.getAttribute("data-"+LANG+"-html");
-    if(v!==null) el.innerHTML=v;
+  document.querySelectorAll("[data-en-html]").forEach(function(node){
+    var v=node.getAttribute("data-"+LANG+"-html");
+    if(v!==null) node.innerHTML=v;
   });
+  renderReleases();
 }
+
 LANG=detectLang();
 document.getElementById("langBtn").addEventListener("click",function(){
   LANG=(LANG==="en"?"ru":"en");
@@ -161,6 +215,17 @@ document.getElementById("langBtn").addEventListener("click",function(){
   applyLang();
 });
 applyLang();
+
+fetch(API+"/releases?per_page=3",{headers:{Accept:"application/vnd.github+json"}})
+  .then(function(r){if(!r.ok) throw new Error("HTTP "+r.status); return r.json();})
+  .then(function(releases){
+    releasesCache=releases||[];
+    renderReleases();
+  })
+  .catch(function(){
+    releasesCache=[];
+    renderReleases();
+  });
 })();
 </script>
 </body>

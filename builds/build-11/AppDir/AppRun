@@ -1,0 +1,121 @@
+#!/bin/sh
+# PlaylistPlayer AppImage installer.
+# Installs the bundled Go binary + ytdlp-go to ~/.local/share/playlistplayer,
+# writes launcher wrappers into ~/.local/bin (plp, plp-config, plp-update, ...),
+# then launches plp. Audio playback uses host ffmpeg + a system PCM output
+# (paplay/pacat, pw-cat or aplay): no bundled libraries.
+set -eu
+
+APPDIR="${APPDIR:-$(dirname "$(readlink -f "$0")")}"
+BUNDLED_BIN="$APPDIR/usr/bin"
+DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
+TARGET="$DATA_DIR/playlistplayer"
+BIN="${XDG_BIN_HOME:-$HOME/.local/bin}"
+DEPS="$TARGET/deps"
+
+mkdir -p "$TARGET" "$BIN" "$DEPS/bin"
+
+if [ ! -f "$BUNDLED_BIN/plp" ]; then
+    echo "error: bundled binary missing: $BUNDLED_BIN/plp" >&2
+    exit 1
+fi
+cp "$BUNDLED_BIN/plp" "$TARGET/plp.tmp"
+chmod 755 "$TARGET/plp.tmp"
+mv -f "$TARGET/plp.tmp" "$TARGET/plp"
+chmod 755 "$TARGET/plp" 2>/dev/null || true
+
+if [ -f "$BUNDLED_BIN/ytdlp-go" ]; then
+    cp "$BUNDLED_BIN/ytdlp-go" "$DEPS/bin/ytdlp-go.tmp"
+    chmod 755 "$DEPS/bin/ytdlp-go.tmp"
+    mv -f "$DEPS/bin/ytdlp-go.tmp" "$DEPS/bin/ytdlp-go"
+fi
+# drop stale bundled copies from older installs
+rm -rf "$DEPS/lib" "$DEPS/bin/mpv"
+
+write_wrapper() {
+    cat > "$BIN/$1" <<EOF_WRAP
+#!/bin/bash
+TARGET="$TARGET"
+DEPS="$DEPS"
+if [ -x "\$DEPS/bin/ytdlp-go" ]; then
+    export PATH="\$DEPS/bin:\$PATH"
+fi
+exec -a "\$0" "\$TARGET/plp" "\$@"
+EOF_WRAP
+    chmod 755 "$BIN/$1"
+}
+for name in plp plp-config plp-update playlist playlistconfig playlistupdate playlistupd; do
+    write_wrapper "$name"
+done
+
+# Install launcher icon and desktop entry so the app shows up with its logo.
+ICON_ROOT="$DATA_DIR/icons/hicolor"
+if [ -f "$APPDIR/usr/share/icons/hicolor/scalable/apps/playlistplayer.svg" ]; then
+    mkdir -p "$ICON_ROOT/scalable/apps"
+    cp -f "$APPDIR/usr/share/icons/hicolor/scalable/apps/playlistplayer.svg" "$ICON_ROOT/scalable/apps/playlistplayer.svg"
+fi
+if [ -f "$APPDIR/usr/share/icons/hicolor/256x256/apps/playlistplayer.png" ]; then
+    mkdir -p "$ICON_ROOT/256x256/apps"
+    cp -f "$APPDIR/usr/share/icons/hicolor/256x256/apps/playlistplayer.png" "$ICON_ROOT/256x256/apps/playlistplayer.png"
+fi
+if [ -f "$APPDIR/usr/share/applications/playlistplayer.desktop" ]; then
+    mkdir -p "$DATA_DIR/applications"
+    sed "s|^Exec=.*|Exec=$BIN/plp|" "$APPDIR/usr/share/applications/playlistplayer.desktop" > "$DATA_DIR/applications/playlistplayer.desktop"
+    chmod 644 "$DATA_DIR/applications/playlistplayer.desktop"
+fi
+
+distro_hint() {
+    if [ -r /etc/os-release ]; then
+        id=$(. /etc/os-release; echo "${ID:-} ${ID_LIKE:-}")
+        case " $id " in
+            *" void "*) echo "sudo xbps-install $1" ;;
+            *" debian "*|*" ubuntu "*) echo "sudo apt-get install $1" ;;
+            *" arch "*|*" manjaro "*) echo "sudo pacman -S $1" ;;
+            *" fedora "*|*" rhel "*) echo "sudo dnf install $1" ;;
+            *" alpine "*) echo "sudo apk add $1" ;;
+            *" suse "*) echo "sudo zypper install $1" ;;
+            *) echo "install package '$1' with your distro package manager" ;;
+        esac
+    else
+        echo "install package '$1' with your distro package manager"
+    fi
+}
+
+if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
+    echo "error: ffmpeg and ffprobe are required for playback. $(distro_hint ffmpeg)" >&2
+    echo "app files are installed in $TARGET - install ffmpeg and run: plp" >&2
+    exit 1
+fi
+
+if ! command -v paplay >/dev/null 2>&1 && ! command -v pacat >/dev/null 2>&1 && \
+   ! command -v pw-cat >/dev/null 2>&1 && ! command -v aplay >/dev/null 2>&1; then
+    echo "error: no audio output tool found (need paplay/pacat from pulseaudio, pw-cat from pipewire, or aplay from alsa-utils)." >&2
+    echo "app files are installed in $TARGET - install one and run: plp" >&2
+    exit 1
+fi
+
+if [ ! -x "$DEPS/bin/ytdlp-go" ] && ! command -v ytdlp-go >/dev/null 2>&1; then
+    echo "ytdlp-go not found, downloading standalone binary to $DEPS/bin ..."
+    case "$(uname -m)" in
+        aarch64|arm64) asset=ytdlp-go_linux_arm64 ;;
+        *) asset=ytdlp-go_linux_amd64 ;;
+    esac
+    if command -v curl >/dev/null 2>&1 && \
+       curl -fsSL --max-time 1800 "https://github.com/Andrew1284prod/ytdlp-go/releases/latest/download/$asset" -o "$DEPS/bin/ytdlp-go.tmp"; then
+        mv "$DEPS/bin/ytdlp-go.tmp" "$DEPS/bin/ytdlp-go"
+        chmod 755 "$DEPS/bin/ytdlp-go"
+    else
+        rm -f "$DEPS/bin/ytdlp-go.tmp"
+        echo "warning: could not download ytdlp-go. $(distro_hint ytdlp-go)" >&2
+    fi
+fi
+# drop a stale bundled yt-dlp if present
+rm -f "$DEPS/bin/yt-dlp"
+
+echo "PlaylistPlayer installed to $TARGET (commands in $BIN)"
+
+if [ "${1:-}" = "--install-only" ]; then
+    exit 0
+fi
+
+exec "$BIN/plp" "$@"
